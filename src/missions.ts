@@ -1,0 +1,378 @@
+// The missions page: a Python program on the right, the robot on the left.
+// Layout adapted from WebRobot's classroom (MIT, Copyright (c) 2026 ailab-kr contributors).
+import { python } from '@codemirror/lang-python';
+import { StateEffect, StateField } from '@codemirror/state';
+import { Decoration, EditorView, keymap, type DecorationSet } from '@codemirror/view';
+import { basicSetup } from 'codemirror';
+import { HOME, MOTORS, MOTOR_INFO, unit, type Motor, type Pose } from './arm.ts';
+import { $, ask, confetti, faces, levels, progress, relaxReal, save, stopButton, toast, usbButton } from './common.ts';
+import { gpuSearch } from './gpu.ts';
+import { chain, fk, ik, type Point } from './kin.ts';
+import { MISSIONS } from './missions/index.ts';
+import { Fail, follow, ScreenArm, Stopped, usb, type Robot } from './robot.ts';
+import { arm3d } from './scene/scene.ts';
+import type { BallState, View } from './scene/worker.ts';
+
+faces();
+usbButton();
+stopButton(() => stop());
+
+// ---- the robot ------------------------------------------------------------------
+const screen = new ScreenArm();
+const robot = (): Robot => usb.arm ?? screen;
+const scene = arm3d($('view'), { table: true });
+const CUBE: Point = { x: 18, y: 9, z: 1.2 }, PAD = { x: 18, y: -9 };
+const CLOSED = 34; // % open: the jaws touch the cube
+const FINGER = 1.6; // cm from the tip (the finger that doesn't move) to the middle of what it holds
+const cube = { at: { ...CUBE }, held: false, good: false };
+const showCube = () => scene.send({ type: 'cube', at: cube.held ? 'held' : cube.at, good: cube.good });
+function cubeBack() {
+  Object.assign(cube, { at: { ...CUBE }, held: false, good: false });
+  showCube();
+}
+cubeBack();
+
+let pose: Pose = { ...HOME };
+const input = (m: Motor) => $<HTMLInputElement>(`s-${m}`);
+$('sliders').innerHTML = MOTORS.map((m) => {
+  const { name, emoji, range } = MOTOR_INFO[m];
+  return `<label>${emoji} ${name}<span id="v-${m}"></span><input type="range" id="s-${m}" min="${range[0]}" max="${range[1]}" aria-label="${name}"></label>`;
+}).join('');
+
+/** Every new pose of the arm in use comes through here. */
+function onPose(q: Pose) {
+  const before = pose.gripper;
+  pose = { ...q };
+  const c = chain(q), t = c.tip;
+  if (!cube.held && before >= CLOSED && q.gripper < CLOSED && Math.hypot(t.x - cube.at.x, t.y - cube.at.y, t.z - cube.at.z) < 2.6) {
+    cube.held = true;
+    cube.good = false;
+    showCube();
+  } else if (cube.held && q.gripper > CLOSED + 4) {
+    cube.held = false;
+    const k = 1 + FINGER / Math.hypot(t.x, t.y);
+    cube.at = { x: t.x * k, y: t.y * k, z: Math.max(1.2, t.z) };
+    cube.good = Math.hypot(cube.at.x - PAD.x, cube.at.y - PAD.y) < 2;
+    showCube();
+    cube.at = { ...cube.at, z: 1.2 };
+  }
+  // jaws stop at the cube they hold
+  scene.send({ type: 'pose', role: 'follower', q: cube.held ? { ...q, gripper: Math.max(q.gripper, 22) } : q });
+  for (const m of MOTORS) {
+    if (document.activeElement !== input(m) || input(m).disabled) input(m).value = String(q[m]);
+    $(`v-${m}`).textContent = `${Math.round(q[m])}${unit(m)}`;
+  }
+  $('tip').textContent = `tip  x ${t.x.toFixed(1)}  y ${t.y.toFixed(1)}  z ${t.z.toFixed(1)} cm`;
+  remember(q);
+}
+for (const m of MOTORS) input(m).oninput = () => screen.set({ [m]: Number(input(m).value) });
+
+// ---- graphs: one small one per joint, because their units and ranges differ ------------
+const SPAN = 20; // seconds shown
+const history: { t: number; q: Pose }[] = [];
+const clock = () => performance.now() / 1000;
+let runFrom = 0, pointed: number | null = null;
+function remember(q: Pose) {
+  const t = clock();
+  if (history.length && t - history[history.length - 1].t < 0.035) return;
+  history.push({ t, q: { ...q } });
+  if (history.length > 20000) history.splice(0, 5000);
+}
+$('graphs').innerHTML = MOTORS.map((m) => `<figure><figcaption>${MOTOR_INFO[m].name}<span id="n-${m}"></span></figcaption><canvas id="g-${m}" role="img" aria-label="${MOTOR_INFO[m].name}: angle over the last ${SPAN} seconds"></canvas></figure>`).join('');
+const plots = MOTORS.map((m) => {
+  const cv = $<HTMLCanvasElement>(`g-${m}`);
+  cv.onpointermove = (e) => { pointed = e.offsetX / cv.clientWidth; };
+  cv.onpointerleave = () => { pointed = null; };
+  return { m, cv, g: cv.getContext('2d')! };
+});
+function graphs() {
+  if (document.hidden) return;
+  const now = clock();
+  let first = history.length;
+  while (first > 0 && now - history[first - 1].t < SPAN) first--;
+  const rows = history.slice(Math.max(0, first - 1));
+  const at = pointed === null ? null : rows.reduce<(typeof rows)[0] | null>((a, r) => (!a || Math.abs(r.t - (now - SPAN * (1 - pointed!))) < Math.abs(a.t - (now - SPAN * (1 - pointed!))) ? r : a), null);
+  for (const { m, cv, g } of plots) {
+    const k = devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight, [lo, hi] = MOTOR_INFO[m].range;
+    if (!w) continue;
+    if (cv.width !== Math.round(w * k)) { cv.width = Math.round(w * k); cv.height = Math.round(h * k); }
+    g.setTransform(k, 0, 0, k, 0, 0);
+    g.clearRect(0, 0, w, h);
+    const y = (v: number) => h - 5 - ((v - lo) / (hi - lo)) * (h - 10), x = (t: number) => w - ((now - t) / SPAN) * w;
+    g.strokeStyle = '#dbe3ee'; g.lineWidth = 1;
+    const mid = m === 'gripper' ? 50 : 0;
+    g.beginPath(); g.moveTo(0, y(mid)); g.lineTo(w, y(mid)); g.stroke();
+    g.fillStyle = '#5b6478'; g.font = '10px ui-monospace, monospace';
+    g.fillText(`${hi}${unit(m)}`, 4, 12); g.fillText(`${lo}${unit(m)}`, 4, h - 4);
+    g.strokeStyle = '#2563eb'; g.lineWidth = 2; g.lineJoin = 'round'; g.beginPath();
+    rows.forEach((r, i) => (i ? g.lineTo(x(r.t), y(r.q[m])) : g.moveTo(x(r.t), y(r.q[m]))));
+    g.lineTo(w, y(pose[m])); g.stroke();
+    if (at) {
+      g.strokeStyle = '#8a93a6'; g.lineWidth = 1; g.beginPath(); g.moveTo(x(at.t), 0); g.lineTo(x(at.t), h); g.stroke();
+      g.fillStyle = '#2563eb'; g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath(); g.arc(x(at.t), y(at.q[m]), 4, 0, 7); g.fill(); g.stroke();
+    }
+    $(`n-${m}`).textContent = `${(at?.q ?? pose)[m].toFixed(0)}${unit(m)}`;
+  }
+  $('graphAt').textContent = at ? `${(now - at.t).toFixed(1)} seconds ago` : 'Point at a graph to read the values.';
+}
+setInterval(graphs, 80);
+$('csv').onclick = () => {
+  const rows = history.filter((r) => r.t >= runFrom);
+  if (rows.length < 2) return toast('Move the arm or run a mission first.');
+  const head = ['time_s', ...MOTORS.map((m) => `${MOTOR_INFO[m].key}_${m === 'gripper' ? 'percent' : 'deg'}`), 'tip_x_cm', 'tip_y_cm', 'tip_z_cm'];
+  const body = rows.map(({ t, q }) => { const p = fk(q); return [(t - rows[0].t).toFixed(3), ...MOTORS.map((m) => q[m].toFixed(2)), p.x.toFixed(2), p.y.toFixed(2), p.z.toFixed(2)].join(','); });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([[head.join(','), ...body].join('\n')], { type: 'text/csv' }));
+  a.download = `robot-mission-${mission.n}.csv`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+
+// ---- which robot ---------------------------------------------------------------------
+let unfollow: (() => void) | null = null;
+function robotChanged() {
+  const real = !!usb.arm;
+  unfollow?.();
+  unfollow = real ? follow(onPose) : null;
+  if (!real) onPose(screen.q);
+  else $('wake').hidden = true;
+  $('where').textContent = real ? '🔌 Your real arm' : '🖥️ On-screen arm';
+  controls();
+}
+usb.addEventListener('change', () => {
+  if (running) stop();
+  if (usb.link.state !== 'connecting') robotChanged();
+});
+screen.onPose = (q) => { if (!usb.arm) onPose(q); };
+$('useScreen').onclick = () => { $('wake').hidden = true; };
+$('useReal').onclick = () => $('usb').click();
+$('clearTrail').onclick = () => scene.send({ type: 'trail', mode: 'clear' });
+$('resetCube').onclick = cubeBack;
+const VIEWS: View[] = ['start', 'front', 'side', 'top'];
+let view = 0;
+$('nextView').onclick = () => scene.send({ type: 'view', name: VIEWS[(view = (view + 1) % VIEWS.length)] });
+
+// ---- the editor -------------------------------------------------------------------------
+const markLine = StateEffect.define<number>();
+const badLine = StateField.define<DecorationSet>({
+  create: () => Decoration.none,
+  update(d, tr) {
+    if (tr.docChanged) d = Decoration.none;
+    for (const e of tr.effects) if (e.is(markLine)) d = e.value > 0 && e.value <= tr.state.doc.lines ? Decoration.set([Decoration.line({ class: 'cm-bad-line' }).range(tr.state.doc.line(e.value).from)]) : Decoration.none;
+    return d;
+  },
+  provide: (f) => EditorView.decorations.from(f),
+});
+let mission = MISSIONS[0];
+let loading = false;
+const editor = new EditorView({
+  parent: $('editor'),
+  extensions: [
+    keymap.of([{ key: 'Mod-Enter', run: () => (run(), true) }]),
+    basicSetup, python(), badLine,
+    EditorView.contentAttributes.of({ 'aria-label': 'Python program' }),
+    EditorView.updateListener.of((u) => {
+      if (!u.docChanged || loading) return;
+      const code = u.state.doc.toString();
+      if (code === mission.code) delete progress.code[mission.n];
+      else progress.code[mission.n] = code;
+      save();
+      $('edited').hidden = !progress.code[mission.n];
+    }),
+  ],
+});
+function setCode(code: string) {
+  loading = true;
+  editor.dispatch({ changes: { from: 0, to: editor.state.doc.length, insert: code } });
+  loading = false;
+  $('edited').hidden = !progress.code[mission.n];
+}
+$('reset').onclick = () => { delete progress.code[mission.n]; save(); setCode(mission.code); };
+
+type Mood = '' | 'ok' | 'bad' | 'warn';
+function say(html: string, mood: Mood = '') { $('exa').innerHTML = html; $('exa').className = `bubble ${mood}`; }
+
+function nodes() {
+  $('stars').textContent = String(Object.keys(progress.stars).length);
+  $('nodes').innerHTML = MISSIONS.map((m) => `<button class="node${m === mission ? ' on' : ''}${progress.stars[m.n] ? ' done' : ''}" data-m="${m.n}" style="--c:${m.color}"${m === mission ? ' aria-current="true"' : ''}><span class="dot">${m.emoji}</span><span class="no">${m.n}</span><span class="lbl">${m.title}</span></button>`).join('');
+  document.querySelectorAll<HTMLElement>('#nodes .node').forEach((b) => (b.onclick = () => open(Number(b.dataset.m))));
+}
+function open(n: number) {
+  if (running) stop();
+  mission = MISSIONS[n - 1] ?? MISSIONS[0];
+  const m = mission;
+  window.history.replaceState(null, '', `?m=${m.n}`);
+  $('mission').style.setProperty('--c', m.color);
+  $('mission').innerHTML = `<div class="kick">MISSION ${m.n} · ${m.short.toUpperCase()}</div><h2><span class="em">${m.emoji}</span>${m.title}<span class="tag ${m.moves ? 'move' : ''}">${m.moves ? '🦾 the arm moves' : '👂 the arm stays still'}</span></h2>
+    ${m.text.map((t, i) => `<div class="lv l${i + 1}"><p>${t}</p></div>`).join('')}<div class="try">${m.hint}</div>
+    <div class="nav">${n > 1 ? '<button class="btn soft" id="prev">← Previous</button>' : ''}${n < 10 ? '<button class="btn soft" id="next">Next →</button>' : ''}<a href="./#${m.stage}">📘 Read about this in the guide</a></div>`;
+  document.getElementById('prev')?.addEventListener('click', () => open(n - 1));
+  document.getElementById('next')?.addEventListener('click', () => open(n + 1));
+  $('fileName').textContent = m.file;
+  setCode(progress.code[m.n] ?? m.code);
+  $('out').textContent = '';
+  say('Read the program first. What do you think will happen? Then press <b>▶ Run</b>.');
+  scene.send({ type: 'balls', at: [] });
+  scene.send({ type: 'trail', mode: 'off' });
+  scene.send({ type: 'trail', mode: 'clear' });
+  cubeBack();
+  nodes();
+}
+
+// ---- running a program ----------------------------------------------------------------------
+let python3: Worker, ready = false;
+let running: { abort: AbortController; tilt: number } | null = null;
+function status(kind: '' | 'ok' | 'warn' | 'bad', text: string) { $('status').className = `pill status ${kind}`; $('statusText').textContent = text; }
+function controls() {
+  $<HTMLButtonElement>('run').disabled = !ready || !!running;
+  $<HTMLButtonElement>('stop').disabled = !running;
+  $('halt').hidden = !(running && usb.arm);
+  const slide = !usb.arm && (!running || screen.loose);
+  MOTORS.forEach((m) => (input(m).disabled = !slide));
+  $('handsNote').textContent = usb.arm ? 'These follow your real arm. The program relaxes it when you may move it.' : slide ? 'Move the sliders to move the arm.' : 'The motors are holding the arm. The sliders come back when it relaxes.';
+}
+function boot() {
+  ready = false;
+  status('warn', 'Loading Python…');
+  python3 = new Worker(new URL('./py/worker.ts', import.meta.url), { type: 'module' });
+  python3.onerror = () => status('bad', 'Python did not load');
+  python3.onmessage = (e) => {
+    const msg = e.data;
+    if (msg.type === 'ready') { ready = true; status('ok', 'Ready'); controls(); }
+    else if (msg.type === 'broken') { console.error(msg.text); status('bad', 'Python did not load. Reload the page'); }
+    else if (msg.type === 'out' || msg.type === 'err') print(msg.text);
+    else if (msg.type === 'done') finished(msg.error);
+    else if (msg.type === 'call') answer(msg);
+  };
+}
+function print(text: string) {
+  const out = $('out');
+  out.append(`${text}\n`);
+  while (out.childNodes.length > 600) out.firstChild!.remove();
+  out.scrollTop = out.scrollHeight;
+}
+let agreed = false; // to the real arm moving, once per visit
+async function run() {
+  if (!ready || running) return;
+  if (usb.arm && mission.moves && !agreed) {
+    agreed = await ask('🦺 The real arm is about to move', '<ul><li>🧹 Is the space around it clear?</li><li>✋ Keep your hands out while it moves.</li><li>⏹️ Stop with the red button or <b>Esc</b>.</li><li>🧑‍🏫 Is a teacher or another adult with you?</li></ul>', 'Yes, start');
+    if (!agreed || running) return;
+  }
+  $('wake').hidden = true;
+  $('out').textContent = '';
+  editor.dispatch({ effects: markLine.of(0) });
+  scene.send({ type: 'balls', at: [] });
+  scene.send({ type: 'trail', mode: 'off' });
+  scene.send({ type: 'trail', mode: 'clear' });
+  banner('');
+  runFrom = clock();
+  screen.loose = false;
+  running = { abort: new AbortController(), tilt: 40 };
+  status('warn', 'Running');
+  say('Watch the robot! 👀');
+  controls();
+  python3.postMessage({ type: 'run', code: editor.state.doc.toString() });
+}
+function stop() {
+  if (!running) return;
+  const mine = running;
+  running.abort.abort();
+  usb.arm?.hold().catch(() => undefined);
+  // The program ends at its next request. One that never asks for anything is ended here.
+  setTimeout(() => {
+    if (running !== mine) return;
+    python3.terminate();
+    finished([0, 'Stopped']);
+    boot();
+    controls();
+  }, 1200);
+}
+function finished(error: [number, string] | null) {
+  if (!running) return;
+  const stopped = running.abort.signal.aborted;
+  running = null;
+  banner('');
+  scene.send({ type: 'trail', mode: 'off' });
+  if (!usb.arm) screen.loose = true;
+  status('ok', 'Ready');
+  controls();
+  if (stopped) {
+    print('■ stopped');
+    say('Stopped. The arm is holding still.', 'warn');
+  } else if (error) {
+    const [line, text] = error;
+    print(`${line ? `Line ${line}: ` : ''}${text}`);
+    say('', 'bad');
+    const where = document.createElement('b');
+    where.className = 'err';
+    where.textContent = line ? `Line ${line}. ` : '';
+    $('exa').append(where, text);
+    if (line) editor.dispatch({ effects: [markLine.of(line), EditorView.scrollIntoView(editor.state.doc.line(Math.min(line, editor.state.doc.lines)).from, { y: 'center' })] });
+  } else if (mission.n === 6 && !usb.arm && !cube.good) say('The program finished, but the cube isn’t on the target yet. Which step went wrong?', 'warn');
+  else {
+    const fresh = !progress.stars[mission.n];
+    progress.stars[mission.n] = true;
+    save();
+    nodes();
+    say(`${fresh ? '⭐ Mission complete! ' : 'Done! '}Now try the challenge above.`, 'ok');
+    if (fresh) confetti();
+  }
+}
+$('run').onclick = () => { run(); };
+$('stop').onclick = stop;
+boot();
+
+function banner(big: string, small = '', kind = '') {
+  const b = $('viewBanner');
+  b.hidden = !big;
+  b.className = kind;
+  b.querySelector('.b')!.textContent = big;
+  b.querySelector('.s')!.textContent = small;
+}
+
+// ---- what a program can ask for ------------------------------------------------------------------
+type Angles = Record<string, number>;
+const fromKeys = (a: Angles) => Object.fromEntries(MOTORS.filter((m) => a[MOTOR_INFO[m].key] !== undefined).map((m) => [m, a[MOTOR_INFO[m].key]])) as Partial<Pose>;
+const toKeys = (q: Partial<Pose>) => Object.fromEntries((Object.keys(q) as Motor[]).map((m) => [MOTOR_INFO[m].key, q[m]])) as Angles;
+const LOST = 'That point is out of reach';
+
+const asks: Record<string, (...a: any[]) => unknown> = {
+  move: (a: Angles, seconds: number, even: boolean) => robot().move(fromKeys(a), Math.max(0, seconds), !even, running!.abort.signal),
+  step: (a: Angles) => robot().step(fromKeys(a)),
+  read: async () => toKeys(await robot().pose()),
+  async relax() {
+    const r = robot();
+    if (usb.arm) { if (!(await relaxReal(usb.arm))) throw new Fail('The arm was not relaxed, so the program ended.'); }
+    else await r.relax();
+    controls();
+  },
+  async hold() { await robot().hold(); controls(); },
+  ik(x: number, y: number, z: number, tilt?: number | null) {
+    const r = ik({ x, y, z }, tilt ?? running!.tilt);
+    if (!r) throw new Fail(`${LOST}: ${x.toFixed(1)} forward, ${y.toFixed(1)} left, ${z.toFixed(1)} up.`);
+    running!.tilt = r.tilt;
+    return toKeys(r.q);
+  },
+  fk(a: Angles) { const p = fk({ ...HOME, ...fromKeys(a) }); return [p.x, p.y, p.z]; },
+  send: (bytes: number[]) => robot().talk(bytes),
+  pen: (mode: string) => scene.send({ type: 'trail', mode: mode === 'on' || mode === 'rainbow' || mode === 'clear' ? mode : 'off' }),
+  cube: cubeBack,
+  balls: (points: number[][], states: BallState[]) => scene.send({ type: 'balls', at: points.map(([x, y, z], i) => ({ x, y, z, state: states[i] ?? 'idle' })) }),
+  gpu: (x: number, y: number, z: number) => gpuSearch({ x, y, z }),
+  banner,
+  input: (text: string) => prompt(text) ?? '',
+};
+async function answer({ id, name, args }: { id: number; name: string; args: unknown[] }) {
+  const mine = running, reply = (ok: boolean, value: unknown) => python3.postMessage({ type: 'reply', id, ok, value });
+  if (!mine || mine.abort.signal.aborted) return reply(false, 'Stopped');
+  try {
+    const value = await asks[name](...args);
+    reply(!mine.abort.signal.aborted, mine.abort.signal.aborted ? 'Stopped' : value ?? null);
+  } catch (e) {
+    reply(false, e instanceof Stopped ? 'Stopped' : e instanceof Error ? e.message : String(e));
+  }
+}
+
+levels(() => {});
+robotChanged();
+open(Number(new URLSearchParams(location.search).get('m')) || 1);

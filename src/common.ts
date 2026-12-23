@@ -1,0 +1,161 @@
+// Shared by both pages: saved progress, levels, messages, confetti, and the
+// button that connects a real arm.
+import { usb, type RealArm } from './robot.ts';
+import { Stopped } from './usb/robot.ts';
+
+export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+
+const KEY = 'robot-explorer.v1';
+export interface Progress { level: 1 | 2 | 3; badges: Record<string, true>; stars: Record<string, true>; name: string; code: Record<string, string> }
+export const progress: Progress = { level: 2, badges: {}, stars: {}, name: '', code: {} };
+try { Object.assign(progress, JSON.parse(localStorage.getItem(KEY) ?? '{}')); } catch { /* start fresh */ }
+export const save = () => { try { localStorage.setItem(KEY, JSON.stringify(progress)); } catch { /* private window */ } };
+
+/** Reduced motion: no confetti, no looping demos. */
+export const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+export function levels(onChange: () => void) {
+  const all = document.querySelectorAll<HTMLButtonElement>('.levels button');
+  const set = (l: Progress['level']) => {
+    progress.level = l;
+    save();
+    document.body.className = `l${l}`;
+    all.forEach((b) => {
+      const on = Number(b.dataset.l) === l;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', String(on));
+    });
+    onChange();
+  };
+  all.forEach((b) => (b.onclick = () => set(Number(b.dataset.l) as Progress['level'])));
+  set(progress.level);
+}
+
+export function faces() {
+  const face = $<HTMLTemplateElement>('exaFace').content;
+  document.querySelectorAll('.exa-face').forEach((el) => el.append(face.cloneNode(true)));
+}
+
+let toastTimer = 0;
+export function toast(text: string, ms = 2800) {
+  const t = $('toast');
+  t.textContent = text;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => t.classList.remove('show'), ms);
+}
+
+interface Bit { x: number; y: number; vx: number; vy: number; r: number; c: string; a: number; life: number }
+let bits: Bit[] = [];
+export function confetti() {
+  if (still) return;
+  const cv = $<HTMLCanvasElement>('confetti'), g = cv.getContext('2d')!;
+  cv.width = innerWidth;
+  cv.height = innerHeight;
+  const colors = ['#3b82f6', '#10b981', '#f59e0b', '#f43f5e', '#8b5cf6', '#ff6a1c'];
+  const idle = !bits.length;
+  for (let i = 0; i < 140; i++) bits.push({ x: innerWidth / 2, y: innerHeight * 0.55, vx: (Math.random() - 0.5) * 16, vy: -Math.random() * 16 - 6, r: Math.random() * 6 + 4, c: colors[i % 6], a: Math.random() * 6, life: 1 });
+  const burst = () => {
+    g.clearRect(0, 0, cv.width, cv.height);
+    for (const b of bits) {
+      b.vy += 0.45; b.x += b.vx; b.y += b.vy; b.a += 0.2; b.life -= 0.008;
+      g.save();
+      g.globalAlpha = Math.max(0, b.life);
+      g.translate(b.x, b.y);
+      g.rotate(b.a);
+      g.fillStyle = b.c;
+      g.fillRect(-b.r / 2, -b.r / 4, b.r, b.r / 2);
+      g.restore();
+    }
+    bits = bits.filter((b) => b.life > 0 && b.y < cv.height + 40);
+    if (bits.length) requestAnimationFrame(burst);
+    else g.clearRect(0, 0, cv.width, cv.height);
+  };
+  if (idle) requestAnimationFrame(burst);
+}
+
+// ---------------------------------------------------------------------------
+/** A question in a dialog. Resolves true when the person agrees. */
+export function ask(title: string, html: string, yes: string, no = 'Not now') {
+  return new Promise<boolean>((done) => {
+    const d = document.createElement('dialog');
+    d.className = 'usb-box';
+    d.innerHTML = `<h3></h3>${html}<form method="dialog" class="row"><button value="no"></button><button class="yes" value="yes" autofocus></button></form>`;
+    d.querySelector('h3')!.textContent = title;
+    d.querySelector('button')!.textContent = no;
+    d.querySelector('.yes')!.textContent = yes;
+    d.onclose = () => { d.remove(); done(d.returnValue === 'yes'); };
+    document.body.append(d);
+    d.showModal();
+  });
+}
+
+const SETUP = 'https://exactarobotics.github.io/so101-starter/';
+
+/** The "Connect my arm" button in the top bar. */
+export function usbButton() {
+  const b = $<HTMLButtonElement>('usb');
+  const show = () => {
+    const { state } = usb.link;
+    b.dataset.state = state;
+    b.innerHTML = `<i></i><span aria-hidden="true">🔌</span><span class="word">${{ off: 'Connect my arm', connecting: 'Connecting…', ready: 'Arm connected', error: 'Try again' }[state]}</span>`;
+    b.setAttribute('aria-label', { off: 'Connect my arm', connecting: 'Connecting', ready: 'Arm connected. Disconnect', error: 'Connecting failed. Try again' }[state]);
+    document.body.dataset.usb = state;
+  };
+  usb.addEventListener('change', () => {
+    show();
+    if (usb.link.state === 'ready') toast('🔌 Your arm is connected!');
+    if (usb.link.state === 'error') {
+      const p = document.createElement('p');
+      p.className = 'bad';
+      p.textContent = usb.link.error ?? '';
+      ask('The arm did not connect', `${p.outerHTML}<p><a href="${SETUP}calibration/" target="_blank" rel="noopener">Setup guide: check and calibrate the arm</a></p>`, 'Choose the port again', 'Close').then((again) => { if (again) usb.connect(); });
+    }
+  });
+  b.onclick = async () => {
+    if (usb.arm) {
+      if (await ask('Disconnect the arm?', '<p>The motors stay as they are. If they are holding the arm up, support it before you switch the power off.</p>', 'Disconnect', 'Keep it connected')) await usb.disconnect();
+    } else if (!usb.supported) {
+      await ask('Use Chrome or Edge on a computer', '<p>Only these browsers can talk to the arm over USB. Everything else here works with the on-screen arm.</p>', 'OK', 'Close');
+    } else if (await ask('🦺 Before you connect a real arm', `<ul><li>🧹 Is the space around the arm clear?</li><li>⏹️ Stop is the red button or the <b>Esc</b> key.</li><li>🧑‍🏫 Is a teacher or another adult with you?</li><li>📏 Has the arm been <a href="${SETUP}calibration/" target="_blank" rel="noopener">calibrated</a> once?</li></ul><p>Connecting doesn’t move the arm. Next, the browser asks which USB port it is on. Pick the <b>follower</b>.</p>`, 'Choose the port')) await usb.connect();
+  };
+  show();
+}
+
+/** Runs a movement on the real arm with the red Stop button showing. Resolves false if it was stopped. */
+let moving: AbortController | null = null;
+export const stopReal = () => moving?.abort();
+export async function onRealArm(job: (arm: RealArm, signal: AbortSignal) => Promise<void>) {
+  const arm = usb.arm;
+  if (!arm || moving) return false;
+  moving = new AbortController();
+  $('halt').hidden = false;
+  try {
+    await job(arm, moving.signal);
+    return true;
+  } catch (e) {
+    if (e instanceof Stopped) toast('⏹️ Stopped. The arm is holding still.');
+    else toast(`⚠️ ${e instanceof Error ? e.message : e}`, 6000);
+    return false;
+  } finally {
+    moving = null;
+    $('halt').hidden = true;
+  }
+}
+export function stopButton(alsoStop: () => void = () => {}) {
+  const b = document.createElement('button');
+  b.id = 'halt';
+  b.hidden = true;
+  b.textContent = '■ STOP';
+  const stop = () => { stopReal(); alsoStop(); };
+  b.onclick = stop;
+  addEventListener('keydown', (e) => { if (e.key === 'Escape') stop(); });
+  document.body.append(b);
+}
+
+/** The real arm's motors go loose, after the person says they are holding it. */
+export async function relaxReal(arm: RealArm) {
+  if (!(await ask('✋ Hold the arm first', '<p>The motors are about to let go, and a raised arm will drop. Hold it with one hand, then continue.</p>', 'I’m holding it', 'Cancel'))) return false;
+  await arm.relax();
+  return true;
+}

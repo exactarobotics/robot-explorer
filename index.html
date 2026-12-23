@@ -1,0 +1,319 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Robot Explorer · Exacta Robotics</title>
+<meta name="description" content="A hands-on guide to a real robot arm for ages 14 to 18. Joints, messages, smooth motion, inverse kinematics, learning from people and GPUs, in six stages you can try in the browser.">
+<meta name="theme-color" content="#fff7ec">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Explore a real robot arm · Exacta Robotics">
+<meta property="og:description" content="Six hands-on stages, quizzes and badges, and ten Python missions for the SO-101 robot arm.">
+<link rel="icon" href="/icon.svg">
+<link rel="stylesheet" href="/src/common.css">
+<link rel="stylesheet" href="/src/learn.css">
+</head>
+<body class="l2">
+
+<template id="exaFace">
+  <svg viewBox="0 0 64 64" aria-hidden="true"><line x1="32" y1="6" x2="32" y2="14" stroke="#1f2638" stroke-width="3"/><circle cx="32" cy="6" r="4.5" fill="#1fa04a"/><rect x="8" y="14" width="48" height="40" rx="16" fill="#ff6a1c" stroke="#1f2638" stroke-width="3"/><rect x="15" y="22" width="34" height="22" rx="10" fill="#fff4e6"/><circle cx="25" cy="33" r="4" fill="#1f2638"/><circle cx="39" cy="33" r="4" fill="#1f2638"/><path d="M27 39 q5 4 10 0" stroke="#1f2638" stroke-width="2.5" fill="none" stroke-linecap="round"/></svg>
+</template>
+
+<div class="top">
+  <div class="wrap">
+    <a class="brand" href="./"><svg width="30" height="30" viewBox="0 0 64 64" aria-hidden="true"><rect x="10" y="14" width="44" height="38" rx="14" fill="#ff6a1c"/><circle cx="25" cy="32" r="6" fill="#fff"/><circle cx="39" cy="32" r="6" fill="#fff"/><circle cx="32" cy="8" r="5" fill="#1fa04a"/></svg>Robot Explorer <small>· Exacta</small></a>
+    <span class="sp"></span>
+    <div class="levels" role="group" aria-label="How deep should the explanations go?">
+      <button data-l="1">🌱 Basics</button><button data-l="2">🌿 High<span class="long"> school</span></button><button data-l="3">🌳 Higher<span class="long"> sec.</span></button>
+    </div>
+    <span class="badges" title="Badges you have earned">🏅 <span id="badgeCount">0</span>/6</span>
+    <button class="usb" id="usb"></button>
+    <a class="go" href="missions.html" aria-label="Go to the missions">🤖 <span class="lbl">Missions →</span></a>
+  </div>
+</div>
+
+<header class="hero">
+  <div class="wrap">
+    <div>
+      <h1>Explore a real<br><span class="hl">robot arm</span> 🚀</h1>
+      <p>Find out how a robot arm thinks and moves. You explore six ideas and test each one yourself. Solve a stage’s quiz to earn its badge. Six badges earn you a <b>Robot Explorer certificate</b>.</p>
+      <div style="display:flex;gap:12px;flex-wrap:wrap">
+        <a class="go sun" href="#s1">Start exploring ✨</a>
+        <a class="go ghost" href="#safety">Read the safety rules first</a>
+      </div>
+      <p style="font-size:14.5px;margin-top:18px">Pick your <b>level</b> at the top and the explanations change. 🌱 Basics uses everyday comparisons, 🌿 High school explains the ideas, and 🌳 Higher secondary adds the maths and the code.</p>
+      <p style="font-size:14px;margin-top:8px">🔌 Got an SO-101 on your desk? Choose <b>Connect my arm</b> and the experiments use the real one. No arm? Everything also works on screen.</p>
+    </div>
+    <div class="exa-stage">
+      <div class="bubble">Hi, I’m <b>Exa</b> 👋<br>Let’s find out what makes this arm move!</div>
+      <div class="arm-box" id="hero-arm"><img src="/arm.webp" alt="The SO-101 follower arm: cream body, grey forearm and orange gripper" width="954" height="882"></div>
+    </div>
+  </div>
+  <div class="wrap one">
+    <nav class="map" aria-label="Explorer map">
+      <h2>🗺️ Explorer map</h2>
+      <p>Go in order, or start with whatever makes you curious. A circle gets its ✓ when you solve that stage’s quiz.</p>
+      <div class="nodes">
+        <a class="node" href="#s1" data-s="1" style="--c:#3b82f6"><span class="dot">🦾</span><span class="no">STAGE 1</span><span class="lbl">Meet the<br>robot arm</span></a>
+        <a class="node" href="#s2" data-s="2" style="--c:#0e8ba5"><span class="dot">✉️</span><span class="no">STAGE 2</span><span class="lbl">Letters made<br>of numbers</span></a>
+        <a class="node" href="#s3" data-s="3" style="--c:#0c9468"><span class="dot">🥛</span><span class="no">STAGE 3</span><span class="lbl">Move<br>smoothly</span></a>
+        <a class="node" href="#s4" data-s="4" style="--c:#b87503"><span class="dot">⭐</span><span class="no">STAGE 4</span><span class="lbl">Reach any<br>point</span></a>
+        <a class="node" href="#s5" data-s="5" style="--c:#f43f5e"><span class="dot">✍️</span><span class="no">STAGE 5</span><span class="lbl">Show it,<br>it learns</span></a>
+        <a class="node" href="#s6" data-s="6" style="--c:#8b5cf6"><span class="dot">⚡</span><span class="no">STAGE 6</span><span class="lbl">A crowd of<br>calculators</span></a>
+        <a class="node" href="#cert" data-s="cert" style="--c:#1f2638"><span class="dot">🏆</span><span class="no">FINAL</span><span class="lbl">Robot show and<br>certificate</span></a>
+      </div>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+
+<section class="stage" id="story" style="--c:#f43f5e">
+  <div class="stage-head"><div class="big">✋</div><div><div class="no">BEFORE YOU START · THE STORY</div><h2>Hands made people clever</h2></div><div class="meta">⏱ 3 min<br>📖 Read</div></div>
+  <div class="card" style="margin-bottom:14px">
+    <div id="storyHands" style="height:clamp(240px,60vw,300px)" role="img" aria-label="A history of the hand: a hand with a stone, a hand with a tool, a hand using AI, and the robot hand of an AI"></div>
+  </div>
+  <div class="cols">
+    <div class="card">
+      <div class="talk"><div class="face exa-face"></div><div class="bubble">
+        <div class="lv l1"><span class="lvtag">🌱 Basics</span><p>A very long time ago, people began to pick up stones and make tools with their <b>hands</b>. The more they used their hands, the more their brains had to work out.</p><p>Today’s <b>AI</b> is clever, but it has no hands. It has never touched anything. A <b>robot arm</b> is a hand we can lend it.</p></div>
+        <div class="lv l2"><span class="lvtag">🌿 High school</span><p>More than two million years ago, <b>Homo habilis</b> (“handy man”) was using stone tools. Many scientists think that working with hands and tools helped the human brain grow.</p><p>AI has learned a great deal from text and pictures, but it has never held an object. A robot is how AI can <b>learn about the physical world</b>.</p></div>
+        <div class="lv l3"><span class="lvtag">🌳 Higher secondary</span><p>From Homo habilis, the tool user, to today’s <b>AI that acts through robots</b>, intelligence and hands have developed together.</p><p>A model trained only on text has no direct experience of friction, weight or contact. Data from a robot’s sensors and motors (what it observed, what it did) fills that gap. This is the starting point of <b>physical AI</b> and imitation learning.</p></div>
+      </div></div>
+      <div class="remember">A robot arm can be <u>the hand of an AI</u>.</div>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0">🧑‍🏫 And you are its teacher</h3>
+      <p>On this trip you learn how to move a robot arm. By the end you <b>show</b> it a movement and it works out how to repeat it by itself.</p>
+      <ul style="margin:8px 0 0;padding-left:20px">
+        <li><b>Connect</b> · Chrome or Edge talks to the real arm over USB.</li>
+        <li><b>Teach</b> · Move the arm by hand and it learns from you (stage 5).</li>
+        <li><b>Protect</b> · Robot hands are strong, so safety comes first.</li>
+      </ul>
+      <div style="margin-top:12px"><a class="go ghost" href="#safety">🦺 See the safety rules</a></div>
+    </div>
+  </div>
+</section>
+
+<section class="stage" id="s1" style="--c:#3b82f6">
+  <div class="stage-head"><div class="big">🦾</div><div><div class="no">STAGE 1 · BODY AND JOINTS</div><h2>Meet the robot arm</h2></div><div class="meta">⏱ 10 min<br>🧩 Slider experiment</div></div>
+  <div class="cols">
+    <div class="card">
+      <div class="talk"><div class="face exa-face"></div><div class="bubble">
+        <div class="lv l1"><span class="lvtag">🌱 Basics</span><p>A robot arm is a lot like <b>yours</b>. It can turn its body, and it has a shoulder, an elbow, a wrist and a <b>gripper</b> for holding things.</p><p>Each moving part (a joint) has its own small <b>motor</b>. Six motors move the whole arm.</p></div>
+        <div class="lv l2"><span class="lvtag">🌿 High school</span><p>The SO-101 moves with <b>six servo motors</b>. A servo can tell you what angle it is at, and when you send it an angle, it turns there and holds it.</p><p>The number of independent ways something can move is its <b>degrees of freedom (DOF)</b>. Without the gripper, this arm has five.</p></div>
+        <div class="lv l3"><span class="lvtag">🌳 Higher secondary</span><p>Five revolute joints (θ₁ to θ₅) and a gripper. The joint angles together fix where the gripper is and which way it points. Working that out is called <b>forward kinematics</b>.</p><p>The STS3215 servo divides one turn into <b>4096 steps</b>. Step 2048 is 0°, and 1° is about 11.4 steps.</p><div class="math">steps = 2048 + θ° × 4096 / 360</div></div>
+      </div></div>
+      <div class="remember">One joint, one motor. Change the motor’s <u>angle</u> and the arm moves.</div>
+    </div>
+    <div class="card lab">
+      <h3>🧪 Try it: move the arm with sliders</h3>
+      <div id="arm3d" class="arm-box"><span class="hint">Drag to look around</span></div>
+      <div class="sliders" id="sliders"></div>
+      <div class="row"><span class="goal" id="j-goal">🎯 Challenge: touch the <b>yellow ball</b> with the tip of the gripper.</span><button class="pill" id="j-reset">↺ Start position</button></div>
+      <div class="real-note" id="j-real" hidden>🔌 This picture now follows <b>your arm</b>. <button class="pill" id="j-relax" style="margin-left:6px">✋ Let me move it by hand</button></div>
+    </div>
+  </div>
+  <div class="lower">
+    <div class="card quiz" data-stage="1"><h3>❓ Quiz</h3></div>
+    <div class="card mission"><h3 style="margin:0">🚀 Mission</h3>
+      <div class="m"><span class="n">M2</span><div><b>Read the joint angles</b>Move the arm while your Python program reads its angles.</div><a href="missions.html?m=2">Open →</a></div>
+      <details class="teacher"><summary>👩‍🏫 Teacher tips</summary><ul><li>Start with a game: move your own arm and ask the class which joint you used.</li><li>The on-screen arm is enough for this stage. Run mission 2 and let students move the sliders.</li></ul></details>
+    </div>
+  </div>
+</section>
+
+<section class="stage" id="s2" style="--c:#0e8ba5">
+  <div class="stage-head"><div class="big">✉️</div><div><div class="no">STAGE 2 · COMMUNICATION</div><h2>Robots speak in letters made of numbers</h2></div><div class="meta">⏱ 15 min<br>🧩 Build a letter</div></div>
+  <div class="cols">
+    <div class="card">
+      <div class="talk"><div class="face exa-face"></div><div class="bubble">
+        <div class="lv l1"><span class="lvtag">🌱 Basics</span><p>The computer sends each motor <b>a letter made of numbers</b>. It says <b>which motor</b> it is for, <b>what to do</b>, and ends with a <b>check number</b> that shows whether it arrived undamaged.</p><p>If the check number is wrong, the motor ignores the letter.</p></div>
+        <div class="lv l2"><span class="lvtag">🌿 High school</span><p>The computer and the motors exchange <b>bytes</b> (numbers from 0 to 255) one after another. That is <b>serial communication</b>. A group of bytes with an agreed layout is a <b>packet</b>.</p><p>Packet = start (FF FF) + motor ID + length + instruction + data + <b>checksum</b>. The checksum shows whether a number changed on the way.</p></div>
+        <div class="lv l3"><span class="lvtag">🌳 Higher secondary</span><p>Feetech motors use a binary protocol, shown here in hexadecimal. The checksum adds every byte from the ID to the last data byte, inverts the bits and keeps the lowest 8.</p><div class="math">CHK = ~(ID + LEN + INSTR + ΣPARAM) &amp; 0xFF</div><p>Two-byte values are <b>little-endian</b>, low byte first: 2048 = 0x0800 → <code>00 08</code>.</p></div>
+      </div></div>
+      <div class="remember">Controlling a robot comes down to exchanging <u>numbers in an agreed order</u>.</div>
+    </div>
+    <div class="card lab">
+      <h3>🧪 Try it: send a motor a letter</h3>
+      <div class="row" style="margin-top:0"><b style="font-size:15px">To motor</b><span id="p-ids"></span></div>
+      <div class="row"><b style="font-size:15px">Message</b><button class="pill on" data-cmd="ping">👋 PING (are you there?)</button><button class="pill" data-cmd="read">📏 Read position</button></div>
+      <div class="bytes" id="p-bytes"></div>
+      <div class="wire" aria-hidden="true"><span>💻</span><span class="env" id="p-env">✉️</span><span>🦾</span></div>
+      <div class="row" style="margin-top:0"><button class="go" id="p-send">✉️ Send</button><label style="font-weight:700;font-size:15px"><input type="checkbox" id="p-break"> 😈 Damage the check number</label></div>
+      <div class="reply" id="p-reply" aria-live="polite"></div>
+      <div class="real-note" id="p-real" hidden>🔌 These letters go to <b>your real motors</b>, and the answers are theirs.</div>
+    </div>
+  </div>
+  <div class="lower">
+    <div class="card quiz" data-stage="2"><h3>❓ Quiz</h3></div>
+    <div class="card mission"><h3 style="margin:0">🚀 Mission</h3>
+      <div class="m"><span class="n">M1</span><div><b>Talk to a motor</b>Build the bytes in Python, send them and decode the answer.</div><a href="missions.html?m=1">Open →</a></div>
+      <details class="teacher"><summary>👩‍🏫 Teacher tips</summary><ul><li>Works well unplugged: two students play “computer” and “motor” and pass paper packets.</li><li>Damage the check number and discuss why silence is a useful answer (error detection).</li></ul></details>
+    </div>
+  </div>
+</section>
+
+<section class="stage" id="s3" style="--c:#0c9468">
+  <div class="stage-head"><div class="big">🥛</div><div><div class="no">STAGE 3 · CONTROL</div><h2>Move smoothly</h2></div><div class="meta">⏱ 10 min<br>🧩 Milk race</div></div>
+  <div class="cols">
+    <div class="card">
+      <div class="talk"><div class="face exa-face"></div><div class="bubble">
+        <div class="lv l1"><span class="lvtag">🌱 Basics</span><p>Think of a bus that pulls away with a <b>jolt</b>. Everyone stumbles.</p><p>A robot should <b>start slowly, speed up, then slow down again</b>. It is safer and nothing spills. Deliver the milk and see.</p></div>
+        <div class="lv l2"><span class="lvtag">🌿 High school</span><p>The computer doesn’t send only the final angle. It sends many angles in between, 50 times a second. Filling in those steps is <b>interpolation</b>.</p><p>At <b>constant speed</b>, the speed jumps at the start and the end, which is a jolt. A <b>smooth</b> profile starts and ends at zero speed.</p></div>
+        <div class="lv l3"><span class="lvtag">🌳 Higher secondary</span><p>A minimum-jerk path has zero velocity and zero acceleration at both ends.</p><div class="math">s(τ) = 10τ³ − 15τ⁴ + 6τ⁵,  τ = t / T</div><p>Differentiate: s′(τ) = 30τ²(1−τ)². The top speed is 1.875·D/T and the largest acceleration about 5.77·D/T². In the constant-speed model the velocity changes instantly, so the ideal acceleration is infinite.</p></div>
+      </div></div>
+      <div class="remember"><u>Smooth</u> is safer than fast, for robots and for people.</div>
+    </div>
+    <div class="card lab">
+      <h3>🧪 Try it: the milk race</h3>
+      <canvas id="milk" width="640" height="300" role="img" aria-label="Two cups of milk cross the screen, one at constant speed and one smoothly"></canvas>
+      <canvas id="speed" width="640" height="190" role="img" aria-label="Graph of speed against time for both cups" style="margin-top:10px"></canvas>
+      <div class="row"><button class="go mint" id="m-go">▶ Go!</button><span class="readout" id="m-score">Spilled: constant 0 drops · smooth 0 drops</span></div>
+      <div class="real-note" id="m-real" hidden>🔌 Feel the difference on <b>your arm</b>. The base turns 20° and back.<div class="row"><button class="pill" id="m-even">Constant speed</button><button class="pill" id="m-smooth">Smooth</button></div></div>
+    </div>
+  </div>
+  <div class="lower">
+    <div class="card quiz" data-stage="3"><h3>❓ Quiz</h3></div>
+    <div class="card mission"><h3 style="margin:0">🚀 Missions</h3>
+      <div class="m"><span class="n">M3</span><div><b>Move a joint</b>Compare both kinds of movement on the arm.</div><a href="missions.html?m=3">Open →</a></div>
+      <div class="m"><span class="n">M4</span><div><b>Wave hello</b>Build a movement out of key poses.</div><a href="missions.html?m=4">Open →</a></div>
+      <details class="teacher"><summary>👩‍🏫 Teacher tips</summary><ul><li>Pair it with a real test: push a paper cup of water along a desk in both ways.</li><li>For maths classes: differentiate s(τ) by hand, then compare with the graph on this page.</li></ul></details>
+    </div>
+  </div>
+</section>
+
+<section class="stage" id="s4" style="--c:#b87503">
+  <div class="stage-head"><div class="big">⭐</div><div><div class="no">STAGE 4 · KINEMATICS</div><h2>Reach any point</h2></div><div class="meta">⏱ 15 min<br>🧩 Collect the stars</div></div>
+  <div class="cols">
+    <div class="card">
+      <div class="talk"><div class="face exa-face"></div><div class="bubble">
+        <div class="lv l1"><span class="lvtag">🌱 Basics</span><p>When you grab a cup you don’t think “shoulder 30°, elbow 45°”. Your <b>brain works it out</b> for you.</p><p>A robot does it with <b>triangles</b>. You say “tip over there” and it calculates the angles. Tap a star and watch.</p></div>
+        <div class="lv l2"><span class="lvtag">🌿 High school</span><p><b>Forward kinematics</b>: joint angles → position of the tip. <b>Inverse kinematics (IK)</b>: position of the tip → joint angles.</p><p>The two parts of the arm and the line to the target form a <b>triangle</b>. If you know its three sides, you know its angles. If the target is further away than the arm is long, there is no triangle and no way to reach it.</p></div>
+        <div class="lv l3"><span class="lvtag">🌳 Higher secondary</span><p>A flat two-link arm with lengths L₁ and L₂, target (x, y), d² = x² + y²:</p><div class="math">cos θ₂ = (d² − L₁² − L₂²) / (2 L₁ L₂)</div><div class="math">θ₁ = atan2(y, x) − atan2(L₂ sin θ₂, L₁ + L₂ cos θ₂)</div><p>If |cos θ₂| &gt; 1 there is no solution: the point is outside the workspace. Inside it there are usually two, elbow up and elbow down.</p></div>
+      </div></div>
+      <div class="remember">You choose <u>where</u>. Inverse kinematics works out <u>what angles</u>.</div>
+    </div>
+    <div class="card lab">
+      <h3>🧪 Try it: collect the stars</h3>
+      <canvas id="ik" width="640" height="400" role="img" aria-label="A two-part arm that reaches to where you tap"></canvas>
+      <div class="row"><span class="goal" id="ik-goal"></span><button class="pill" id="ik-reset">↺ Again</button></div>
+    </div>
+  </div>
+  <div class="lower">
+    <div class="card quiz" data-stage="4"><h3>❓ Quiz</h3></div>
+    <div class="card mission"><h3 style="margin:0">🚀 Missions</h3>
+      <div class="m"><span class="n">M5</span><div><b>Draw in the air</b>Use inverse kinematics to draw a heart or a star.</div><a href="missions.html?m=5">Open →</a></div>
+      <div class="m"><span class="n">M6</span><div><b>Pick and place</b>Pick up the cube and put it on the target.</div><a href="missions.html?m=6">Open →</a></div>
+      <details class="teacher"><summary>👩‍🏫 Teacher tips</summary><ul><li>Draw a two-link arm on paper with a ruler and protractor and measure the angles.</li><li>For maths classes: set a target, solve both formulas by hand and check against the numbers on screen.</li></ul></details>
+    </div>
+  </div>
+</section>
+
+<section class="stage" id="s5" style="--c:#f43f5e">
+  <div class="stage-head"><div class="big">✍️</div><div><div class="no">STAGE 5 · DATA AND AI</div><h2>Show it, and it learns</h2></div><div class="meta">⏱ 15 min<br>🧩 The copycat robot</div></div>
+  <div class="cols">
+    <div class="card">
+      <div class="talk"><div class="face exa-face"></div><div class="bubble">
+        <div class="lv l1"><span class="lvtag">🌱 Basics</span><p>If a friend shows you a dance, you can copy it. So can a robot.</p><p>You show the movement, and the robot <b>writes it down as numbers</b> and repeats it. The more good examples you show, the better it can learn. That is one of the ways <b>AI learns</b>.</p></div>
+        <div class="lv l2"><span class="lvtag">🌿 High school</span><p>Record a person’s demonstration many times a second and you have a <b>dataset</b>: a table of times and joint angles.</p><p><b>Imitation learning</b> is AI that learns “in this situation, move like this” from such data. LeRobot, an open-source toolkit that supports this arm, works this way.</p></div>
+        <div class="lv l3"><span class="lvtag">🌳 Higher secondary</span><p>A dataset D = {(oₜ, aₜ)} is a sequence of observations and actions. <b>Behaviour cloning</b> trains a policy π(a | o) on it with supervised learning.</p><div class="math">min_θ Σ ‖ π_θ(oₜ) − aₜ ‖²</div><p>Sampling rate, number and variety of demonstrations, and noise all matter. <b>Replay</b> just sends the same aₜ again. It has learned nothing, which makes it a useful baseline.</p></div>
+      </div></div>
+      <div class="arm-box" id="pair"><span class="who" style="left:12%">Leader: you move this one</span><span class="who" style="right:8%">Follower: copies it</span></div>
+      <div class="remember">An AI is only as good as <u>the examples you show it</u>.</div>
+    </div>
+    <div class="card lab">
+      <h3>🧪 Try it: the copycat robot</h3>
+      <canvas id="draw" width="640" height="360" role="img" aria-label="Draw a line and the arm repeats it"></canvas>
+      <div class="row"><span class="goal" id="d-goal"></span></div>
+      <div class="row"><button class="go" id="d-play" style="background:#be123c;box-shadow:0 4px 0 #881337" disabled>▶ Robot, copy me</button><button class="pill" id="d-fast" aria-pressed="false">⏩ 2× speed</button><button class="pill" id="d-clear">🧽 Clear</button><span class="readout" id="d-data"></span></div>
+    </div>
+  </div>
+  <div class="lower">
+    <div class="card quiz" data-stage="5"><h3>❓ Quiz</h3></div>
+    <div class="card mission"><h3 style="margin:0">🚀 Missions</h3>
+      <div class="m"><span class="n">M7</span><div><b>Teach and replay</b>Show a movement by hand and the arm plays it back.</div><a href="missions.html?m=7">Open →</a></div>
+      <div class="m"><span class="n">M8</span><div><b>Be the AI’s teacher</b>Record a few demonstrations, then let the arm act on what it learned.</div><a href="missions.html?m=8">Open →</a></div>
+      <details class="teacher"><summary>👩‍🏫 Teacher tips</summary><ul><li>Draw the same shape slowly and quickly and compare the number of points (sampling).</li><li>Ask: “Could the robot draw a shape you never showed it?” It leads straight to replay versus learning.</li></ul></details>
+    </div>
+  </div>
+</section>
+
+<section class="stage" id="s6" style="--c:#8b5cf6">
+  <div class="stage-head"><div class="big">⚡</div><div><div class="no">STAGE 6 · PARALLEL COMPUTING</div><h2>GPU: a crowd of calculators</h2></div><div class="meta">⏱ 10 min<br>🧩 Homework race</div></div>
+  <div class="cols">
+    <div class="card">
+      <div class="talk"><div class="face exa-face"></div><div class="bubble">
+        <div class="lv l1"><span class="lvtag">🌱 Basics</span><p>Solving 384 problems <b>alone</b> takes ages. If <b>384 friends</b> solve one each, it’s over in a moment.</p><p>A <b>GPU</b> is a chip with a huge crowd of calculators. It lets a robot check millions of poses very quickly.</p></div>
+        <div class="lv l2"><span class="lvtag">🌿 High school</span><p>A <b>CPU</b> has a few clever workers who can do anything. A <b>GPU</b> has thousands of workers who do simple jobs.</p><p>When the same calculation repeats over lots of data, as in graphics and AI, the GPU wins. In mission 10 it checks more than 12 million arm poses for every ball.</p></div>
+        <div class="lv l3"><span class="lvtag">🌳 Higher secondary</span><p><b>Data parallelism</b>: thousands of threads run the same program on different data at the same time (SIMT).</p><p>If a fraction p of a job can run in parallel on N workers, Amdahl’s law limits the speed-up:</p><div class="math">S = 1 / ((1 − p) + p / N)</div><p>Moving data to and from the GPU is part of the 1 − p. In mission 10 you measure the speed-up on your own computer.</p></div>
+      </div></div>
+      <div class="remember">Split the work into small pieces and <u>do them at the same time</u>.</div>
+    </div>
+    <div class="card lab">
+      <h3>🧪 Try it: 384 homework problems</h3>
+      <canvas id="gpu" width="640" height="300" role="img" aria-label="A grid of 384 problems being solved"></canvas>
+      <div class="row"><b style="font-size:15px">Friends</b><input type="range" id="g-workers" min="0" max="8" value="0" style="flex:1;accent-color:#8b5cf6" aria-label="Number of friends"><b id="g-wlabel" style="min-width:90px"></b></div>
+      <div class="row"><button class="go" id="g-go" style="background:#7c3aed;box-shadow:0 4px 0 #5b21b6">▶ Solve them</button><button class="pill" id="g-cpu">🧑 Alone</button><button class="pill" id="g-gpu">👥 384 friends (GPU)</button></div>
+      <div class="gpu-stats" id="g-stats"></div>
+    </div>
+  </div>
+  <div class="lower">
+    <div class="card quiz" data-stage="6"><h3>❓ Quiz</h3></div>
+    <div class="card mission"><h3 style="margin:0">🚀 Mission</h3>
+      <div class="m"><span class="n">M10</span><div><b>Battle of the brains</b>Python against your graphics chip: who touches more balls?</div><a href="missions.html?m=10">Open →</a></div>
+      <details class="teacher"><summary>👩‍🏫 Teacher tips</summary><ul><li>Let the class be the GPU: everyone solves one card at once. Compare with one student solving them all.</li><li>Mission 10 needs WebGPU. Recent versions of Chrome and Edge have it on most computers.</li></ul></details>
+    </div>
+  </div>
+</section>
+
+<section class="stage" id="cert" style="--c:#1f2638">
+  <div class="stage-head"><div class="big" style="background:#fde68a">🏆</div><div><div class="no">FINAL · EVERYTHING TOGETHER</div><h2>Robot show and certificate</h2></div></div>
+  <div class="cert-wrap">
+    <div class="card">
+      <div class="talk"><div class="face exa-face"></div><div class="bubble"><p style="margin:0">You made it, explorer! 🎉 Run the <b>robot show</b> (mission 9), which uses everything you learned. Then change the numbers and make it <b>your own</b>.</p></div></div>
+      <div class="mission" style="margin-top:16px">
+        <div class="m"><span class="n">M9</span><div><b>The robot show</b>Key poses, a dance made from sine waves, a drawing in the air and a trick with the cube.</div><a href="missions.html?m=9">Open →</a></div>
+      </div>
+      <p style="margin:18px 0 8px;font-weight:700"><label for="c-name">Name on the certificate</label></p>
+      <input class="name-in" id="c-name" placeholder="Your name" maxlength="28" autocomplete="off">
+      <div class="row" style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap"><button class="go sun" id="c-print">🖨️ Print certificate</button></div>
+      <p style="font-size:14px;color:var(--dim)">Your name and badges stay in this browser. Collect all six badges for the gold border.</p>
+    </div>
+    <div class="cert" id="certCard">
+      <div class="t">CERTIFICATE</div>
+      <h3>🤖 Robot Explorer</h3>
+      <div class="name" id="c-show">Explorer</div>
+      <p id="c-text"></p>
+      <div class="stamps" id="c-stamps"></div>
+      <p>Joints · Communication · Control · Kinematics · Data and AI · GPU</p>
+      <p style="margin-top:14px;font-weight:800;color:var(--ink)" id="c-date"></p>
+      <p style="font-size:13px">Exa, your robot guide 🤖 · Exacta Robotics</p>
+    </div>
+  </div>
+</section>
+
+<section class="stage" id="safety" style="--c:#f43f5e">
+  <div class="stage-head"><div class="big">🦺</div><div><div class="no">ALWAYS</div><h2>Five rules for the real robot</h2></div></div>
+  <p style="color:var(--dim);margin:0">On screen you can try anything. When a <b>real arm</b> moves, keep to these rules.</p>
+  <div class="safety">
+    <div class="rule"><div class="e">🧹</div><b>Clear the space</b><span>No people or objects where the arm can reach</span></div>
+    <div class="rule"><div class="e">✋</div><b>Hands out</b><span>Never put fingers near the arm while it moves</span></div>
+    <div class="rule"><div class="e">⏹️</div><b>Know how to stop</b><span>The red Stop button or the Esc key. In an emergency, unplug the power</span></div>
+    <div class="rule"><div class="e">🐢</div><b>Slow first</b><span>Test with small angles and low speed</span></div>
+    <div class="rule"><div class="e">🧑‍🏫</div><b>Not alone</b><span>Use the real arm with a teacher or another adult</span></div>
+  </div>
+</section>
+
+<section class="stage" id="words" style="--c:#0e8ba5">
+  <div class="stage-head"><div class="big">📚</div><div><div class="no">TAP A CARD TO TURN IT OVER</div><h2>Robot word cards</h2></div></div>
+  <div class="flips" id="flips"></div>
+</section>
+</main>
+
+<footer>Robot Explorer · Exacta Robotics · <a href="missions.html">Missions</a> · <a href="https://exactarobotics.github.io/so101-starter/">Set up your SO-101</a><br>Adapted from <a href="https://github.com/ailab-kr/webrobot">WebRobot</a> by ailab-kr (MIT). Robot arm model: <a href="https://github.com/TheRobotStudio/SO-ARM100">SO-ARM100</a> by TheRobotStudio (Apache-2.0). <a href="licenses.txt">Licences</a></footer>
+<canvas id="confetti"></canvas>
+<div class="toast" id="toast" role="status"></div>
+<script type="module" src="/src/learn.ts"></script>
+</body>
+</html>
