@@ -112,6 +112,11 @@ export class WebArm {
   async relax(motors: readonly Motor[] = MOTORS) {
     for (const m of motors) await this.bus.write(idOf(m), 'Torque_Enable', 0);
   }
+  /** Is any motor holding? */
+  async isStiff() {
+    for (const m of MOTORS) if (await this.bus.read(idOf(m), 'Torque_Enable')) return true;
+    return false;
+  }
   /** Torque on, holding the current pose (no jump). */
   async stiffen(motors: readonly Motor[] = MOTORS) {
     await this.hold(motors);

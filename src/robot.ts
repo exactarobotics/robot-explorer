@@ -110,6 +110,13 @@ export class RealArm implements Robot {
   }
   async pose() { return this.web.positions(); }
 
+  /** A pose set by hand can be right at a joint's end. Ask for the nearest one the motors may hold. */
+  private inside(to: Partial<Pose>) {
+    return Object.fromEntries((Object.keys(to) as Motor[]).map((m) => {
+      const v = to[m]!, [lo, hi] = this.limits(m), [a, b] = this.web.limits(m);
+      return [m, v < lo && v >= a - 5 ? lo : v > hi && v <= b + 5 ? hi : v];
+    })) as Partial<Pose>;
+  }
   private async ready(): Promise<Pose> {
     const now = await this.web.positions();
     if (!this.stiff) {
@@ -120,6 +127,7 @@ export class RealArm implements Robot {
   }
   async move(to: Partial<Pose>, seconds: number, even: boolean, signal: AbortSignal) {
     const from = await this.ready();
+    to = this.inside(to);
     guard(this, from, to);
     const ms = Object.keys(to) as Motor[];
     const far = Math.max(0, ...ms.map((m) => Math.abs(to[m]! - from[m])));
@@ -143,6 +151,7 @@ export class RealArm implements Robot {
   async step(to: Partial<Pose>) {
     const now = performance.now();
     const from = this.sent && now - this.sent.at < 400 ? this.sent.q : await this.ready();
+    to = this.inside(to);
     guard(this, from, to);
     // never faster than TOP_SPEED: a sudden big step becomes many small ones
     const most = TOP_SPEED * (this.sent ? Math.min(0.1, (now - this.sent.at) / 1000) : 1 / HZ);
@@ -171,11 +180,16 @@ export class RealArm implements Robot {
 // ---------------------------------------------------------------------------
 export type Link = { state: 'off' | 'connecting' | 'ready' | 'error'; error?: string };
 
-/** The real arm on this page, if one is connected. */
-class Usb extends EventTarget {
+/** A real arm on this page, if one is connected. */
+export class Usb extends EventTarget {
   link: Link = { state: 'off' };
   arm: RealArm | null = null;
   readonly supported = !!navigator.serial && window.isSecureContext;
+  readonly who: string;
+  constructor(who: string) {
+    super();
+    this.who = who;
+  }
 
   private set(link: Link, arm: RealArm | null) {
     this.link = link;
@@ -195,8 +209,8 @@ class Usb extends EventTarget {
     let bus: Bus | null = null;
     try {
       bus = new Bus(await serialTransport(port));
-      const arm = new RealArm(await WebArm.open(bus, 'arm'));
-      bus.closedBy(() => this.set({ state: 'error', error: 'The USB cable came out or the arm lost power. Connect again.' }, null));
+      const arm = new RealArm(await WebArm.open(bus, this.who));
+      bus.closedBy(() => this.set({ state: 'error', error: `The USB cable came out or the ${this.who} lost power. Connect again.` }, null));
       this.set({ state: 'ready' }, arm);
     } catch (e) {
       await bus?.close().catch(() => undefined);
@@ -218,15 +232,18 @@ export function explain(e: unknown) {
   return msg;
 }
 
-export const usb = new Usb();
+/** The arm that moves. */
+export const usb = new Usb('arm');
+/** The leader arm, moved by hand in the teleoperation mission. */
+export const leaderUsb = new Usb('leader arm');
 
-/** Watches the real arm for the 3D picture and the graphs. Short reads, one at a time, so a move is never held up. */
-export function follow(onPose: (q: Pose) => void) {
+/** Watches a real arm for the 3D picture and the graphs. Short reads, one at a time, so a move is never held up. */
+export function follow(onPose: (q: Pose) => void, from = usb) {
   let on = true;
   (async () => {
     const q: Partial<Pose> = {};
     while (on) {
-      const arm = usb.arm;
+      const arm = from.arm;
       let missed = !arm;
       for (const m of MOTORS) {
         if (!on || missed) break;

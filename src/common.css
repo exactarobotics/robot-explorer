@@ -26,3 +26,7 @@ dialog.usb-box::backdrop { background: #1f263866; }
 .real-note[hidden] { display: none; }
 #toast { max-width: calc(100vw - 32px); }
 @media (max-width: 760px) { .usb .word { display: none; } .usb { padding: 9px 11px; } }
+.usb-box .number { display: flex; gap: 10px; justify-content: center; margin: 8px 0; }
+.usb-box .number input { font: inherit; font-size: 30px; font-weight: 900; width: 110px; text-align: center; border: 3px solid var(--ink); border-radius: 16px; background: #fff; color: var(--ink); appearance: textfield; }
+.usb-box .number input::-webkit-inner-spin-button { display: none; }
+.usb-box .number button { font-size: 26px; width: 58px; line-height: 1; } .usb-box .range { text-align: center; color: var(--dim); font-size: 15px; }

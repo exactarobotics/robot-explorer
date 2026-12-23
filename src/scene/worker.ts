@@ -18,6 +18,7 @@ export type ToScene =
   | { type: 'size'; w: number; h: number }
   | { type: 'pose'; role: Role; q: Pose }
   | { type: 'only'; role: Role }
+  | { type: 'leader'; on: boolean }
   | { type: 'turn'; dx: number; dy: number }
   | { type: 'view'; name: View }
   | { type: 'balls'; at: (Point & { state: BallState })[] }
@@ -38,6 +39,7 @@ const toModel = (role: Role, m: Motor, v: number) => T.MathUtils.degToRad(m !== 
 const PAN_X = 0.03884; // the base motor's axis in the model, in metres
 const place = (o: T.Object3D, p: Point) => o.position.set(PAN_X + p.x / 100, p.y / 100, p.z / 100);
 const CUBE = 0.024;
+const BESIDE = 0.42; // the leader stands this far to the left of the follower, in metres
 export const PAD: Point = { x: 18, y: -9, z: 0 };
 const BALL: Record<BallState, [number, number]> = { idle: [0x58a6ff, 0.35], next: [0xffd33d, 1], hit: [0x3fb950, 1], miss: [0xf85149, 1] };
 
@@ -151,6 +153,7 @@ async function start({ canvas, ratio, look }: Extract<ToScene, { type: 'start' }
   function view(name: View) {
     target.set(look.arms === 'two' ? -0.07 : 0.17, look.table ? 0.12 : 0.15, 0);
     far = (look.arms === 'two' ? 1.4 : 1.05) * look.close;
+    if (look.table && arms.leader.root.visible) { target.z = -BESIDE / 2; far = 1.5; }
     [around, up] = { start: [0.4, 0.23], front: [Math.PI / 2, 0.2], side: [0, 0.08], top: [Math.PI / 2, 1.45] }[name];
     if (name === 'start' && look.table) [around, up] = [0.75, 0.42];
     aim();
@@ -236,6 +239,11 @@ async function start({ canvas, ratio, look }: Extract<ToScene, { type: 'start' }
       renderer.setAnimationLoop(msg.on ? frame : null);
     } else if (msg.type === 'only') {
       for (const r of ROLES) arms[r].root.visible = r === msg.role;
+    } else if (msg.type === 'leader') {
+      if (arms.leader.root.visible === msg.on) return;
+      arms.leader.root.visible = msg.on;
+      arms.leader.root.position.set(0, msg.on ? BESIDE : 0, 0);
+      view('start');
     } else if (msg.type === 'turn') {
       around -= msg.dx * 0.008;
       up = Math.min(1.45, Math.max(0.03, up + msg.dy * 0.008));

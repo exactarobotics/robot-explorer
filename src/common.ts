@@ -1,6 +1,6 @@
 // Shared by both pages: saved progress, levels, messages, confetti, and the
 // button that connects a real arm.
-import { usb, type RealArm } from './robot.ts';
+import { usb, type RealArm, type Usb } from './robot.ts';
 import { Stopped } from './usb/robot.ts';
 
 export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -90,6 +90,38 @@ export function ask(title: string, html: string, yes: string, no = 'Not now') {
   });
 }
 
+/** Asks for a whole number. Resolves null when the person closes it (or `signal` ends it). */
+export function askNumber(title: string, low: number, high: number, signal: AbortSignal) {
+  return new Promise<number | null>((done) => {
+    const d = document.createElement('dialog');
+    d.className = 'usb-box';
+    d.innerHTML = `<h3></h3><form method="dialog"><div class="number"><button type="button" aria-label="One less">−</button><input type="number" inputmode="numeric" required autofocus><button type="button" aria-label="One more">+</button></div><p class="range"></p><div class="row"><button type="button" class="no">Cancel</button><button class="yes" value="yes">OK</button></div></form>`;
+    d.querySelector('h3')!.textContent = title;
+    d.querySelector('.range')!.textContent = `From ${low} to ${high}.`;
+    const box = d.querySelector('input')!, [less, more] = d.querySelectorAll<HTMLButtonElement>('.number button');
+    Object.assign(box, { min: String(low), max: String(high), step: '1', value: String(Math.min(high, Math.max(low, 3))) });
+    less.onclick = () => box.stepDown();
+    more.onclick = () => box.stepUp();
+    d.querySelector<HTMLButtonElement>('.no')!.onclick = () => d.close();
+    signal.addEventListener('abort', () => d.close(), { once: true });
+    d.onclose = () => { d.remove(); done(d.returnValue === 'yes' && !signal.aborted ? Number(box.value) : null); };
+    document.body.append(d);
+    d.showModal();
+    box.select();
+  });
+}
+
+/** Explains why an arm did not connect, and offers the way out. */
+export async function notConnected(link: Usb) {
+  const p = document.createElement('p');
+  p.className = 'bad';
+  p.textContent = link.link.error ?? '';
+  const uncalibrated = /calibrat/i.test(p.textContent);
+  const yes = await ask(`The ${link.who} did not connect`, p.outerHTML, uncalibrated ? '📐 Calibrate it now' : 'Choose the port again', 'Close');
+  if (yes && uncalibrated) location.href = 'calibrate.html';
+  else if (yes) await link.connect();
+}
+
 /** The "Connect my arm" button in the top bar. */
 export function usbButton() {
   const b = $<HTMLButtonElement>('usb');
@@ -103,16 +135,7 @@ export function usbButton() {
   usb.addEventListener('change', () => {
     show();
     if (usb.link.state === 'ready') toast('🔌 Your arm is connected!');
-    if (usb.link.state === 'error') {
-      const p = document.createElement('p');
-      p.className = 'bad';
-      p.textContent = usb.link.error ?? '';
-      const uncalibrated = /calibrat/i.test(p.textContent);
-      ask('The arm did not connect', p.outerHTML, uncalibrated ? '📐 Calibrate it now' : 'Choose the port again', 'Close').then((yes) => {
-        if (yes && uncalibrated) location.href = 'calibrate.html';
-        else if (yes) usb.connect();
-      });
-    }
+    if (usb.link.state === 'error') notConnected(usb);
   });
   b.onclick = async () => {
     if (usb.arm) {

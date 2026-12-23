@@ -1,4 +1,4 @@
-// The ten missions: what each one is about, at three levels, and its program.
+// The twelve missions: what each one is about, at three levels, and its program.
 const files = import.meta.glob<string>('./*.py', { query: '?raw', import: 'default', eager: true });
 
 export interface Mission { n: number; title: string; short: string; emoji: string; color: string; stage: string; moves: boolean; file: string; code: string; text: [string, string, string]; hint: string }
@@ -56,4 +56,14 @@ export const MISSIONS: Mission[] = [
     'Neither brain knows any formulas. Python tries poses one after another. The <b>GPU</b> in your computer tries 12.6 million at the same time.',
     'The search is “embarrassingly parallel”: no pose depends on another. A WGSL compute shader runs 4096 threads, and each tries 3072 poses.',
   ], 'Give Python more THINKING time. How long does it need to touch as many balls as the GPU?'),
+  mission(11, '11_teleop.py', '🎮', '#0e8ba5', 's5', true, 'Teleoperation', 'Leader and follower', [
+    'You move one arm, the leader. The other arm, the follower, copies you. It is like playing the robot with a robot!',
+    'Many times a second, the program reads the leader’s angles and sends them to the follower. That is <b>teleoperation</b>. Surgical and deep-sea robots work this way, and it is how people record data to teach robot AIs.',
+    'The follower is always a little late. The tracking error is e(t) = θ<sub>leader</sub>(t) − θ<sub>follower</sub>(t). It grows with the speed of the movement and with DELAY, because e ≈ ω × delay.',
+  ], 'Pick up the cube with the leader. Then set DELAY to 1.3 and try again. Why is it so hard to drive a robot on the Moon?'),
+  mission(12, '12_waypoints.py', '📍', '#7c3aed', 's3', true, 'Waypoints', 'Route planning', [
+    'Choose how many places the arm should visit. Show it each one, then watch it travel through them all.',
+    'A <b>waypoint</b> is a pose the robot must pass on its way. You set each one by hand, and the program fills in the movement between them. Factory robots and drones are often programmed like this.',
+    'Between two waypoints every joint follows the same smooth profile, so the arm moves in a straight line in <b>joint space</b>. Look at the tip’s line: it is curved in ordinary space.',
+  ], 'Make a route that lifts the cube: above it, down with the gripper open, gripper closed, up again. Then set ROUNDS to 3.'),
 ];

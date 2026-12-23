@@ -167,3 +167,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 @media (max-width: 560px) { .graphs { grid-template-columns: 1fr 1fr; } main { padding: 0 10px; } main > * { min-width: 0; } }
 @media (max-width: 1060px) { main { grid-template-columns: minmax(0, 1fr) !important; } }
 @media (prefers-reduced-motion: reduce) { .exa-bob { animation: none; } }
+#teach { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 3; display: grid; justify-items: center; gap: 8px; }
+#teach span { background: #0b1220d0; color: #fff; font-weight: 700; font-size: 14px; border-radius: 999px; padding: 3px 14px; white-space: nowrap; }
+#leaderBar { display: flex; align-items: center; gap: 10px; margin-top: 12px; background: #ecfeff; border: 2px solid #67cfe0; border-radius: 14px; padding: 8px 12px; font-size: 14.5px; font-weight: 600; }
+#leaderText { flex: 1; } #leaderBar .btn { font-size: 14px; padding: 7px 12px; }

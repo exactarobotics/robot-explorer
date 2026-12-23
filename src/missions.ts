@@ -5,17 +5,20 @@ import { StateEffect, StateField } from '@codemirror/state';
 import { Decoration, EditorView, keymap, type DecorationSet } from '@codemirror/view';
 import { basicSetup } from 'codemirror';
 import { HOME, MOTORS, MOTOR_INFO, unit, type Motor, type Pose } from './arm.ts';
-import { $, ask, confetti, faces, levels, progress, relaxReal, save, stopButton, toast, usbButton } from './common.ts';
+import { $, ask, askNumber, confetti, faces, levels, notConnected, progress, relaxReal, save, stopButton, toast, usbButton } from './common.ts';
 import { gpuSearch } from './gpu.ts';
 import { chain, fk, ik, type Point } from './kin.ts';
 import { MISSIONS } from './missions/index.ts';
-import { Fail, follow, ScreenArm, Stopped, usb, type Robot } from './robot.ts';
+import { Fail, FLOOR, follow, guard, leaderUsb, ScreenArm, Stopped, usb, type Robot } from './robot.ts';
 import { arm3d } from './scene/scene.ts';
 import type { BallState, View } from './scene/worker.ts';
 
 faces();
 usbButton();
 stopButton(() => stop());
+
+let mission = MISSIONS[0];
+let running: { abort: AbortController; tilt: number; taught?: Pose } | null = null;
 
 // ---- the robot ------------------------------------------------------------------
 const screen = new ScreenArm();
@@ -32,17 +35,24 @@ function cubeBack() {
 }
 cubeBack();
 
-let pose: Pose = { ...HOME };
+let pose: Pose = { ...HOME }, poseAt = 0;
 const input = (m: Motor) => $<HTMLInputElement>(`s-${m}`);
 $('sliders').innerHTML = MOTORS.map((m) => {
   const { name, emoji, range } = MOTOR_INFO[m];
   return `<label>${emoji} ${name}<span id="v-${m}"></span><input type="range" id="s-${m}" min="${range[0]}" max="${range[1]}" aria-label="${name}"></label>`;
 }).join('');
 
+function sliders(q: Pose) {
+  for (const m of MOTORS) {
+    if (document.activeElement !== input(m) || input(m).disabled) input(m).value = String(q[m]);
+    $(`v-${m}`).textContent = `${Math.round(q[m])}${unit(m)}`;
+  }
+}
 /** Every new pose of the arm in use comes through here. */
 function onPose(q: Pose) {
   const before = pose.gripper;
   pose = { ...q };
+  poseAt = performance.now();
   const c = chain(q), t = c.tip;
   if (!cube.held && before >= CLOSED && q.gripper < CLOSED && Math.hypot(t.x - cube.at.x, t.y - cube.at.y, t.z - cube.at.z) < 2.6) {
     cube.held = true;
@@ -58,24 +68,58 @@ function onPose(q: Pose) {
   }
   // jaws stop at the cube they hold
   scene.send({ type: 'pose', role: 'follower', q: cube.held ? { ...q, gripper: Math.max(q.gripper, 22) } : q });
-  for (const m of MOTORS) {
-    if (document.activeElement !== input(m) || input(m).disabled) input(m).value = String(q[m]);
-    $(`v-${m}`).textContent = `${Math.round(q[m])}${unit(m)}`;
-  }
+  if (!teleop()) sliders(q);
   $('tip').textContent = `tip  x ${t.x.toFixed(1)}  y ${t.y.toFixed(1)}  z ${t.z.toFixed(1)} cm`;
   remember(q);
 }
-for (const m of MOTORS) input(m).oninput = () => screen.set({ [m]: Number(input(m).value) });
+for (const m of MOTORS) input(m).oninput = () => {
+  if (teleop()) onLeader({ ...leader.q, [m]: Number(input(m).value) });
+  else screen.set({ [m]: Number(input(m).value) });
+};
+
+// ---- the leader, in the teleoperation mission: a real one, or the sliders ----------
+const leader = { q: { ...HOME } as Pose, at: 0 };
+const teleop = () => mission.n === 11;
+function onLeader(q: Pose) {
+  leader.q = q;
+  leader.at = performance.now();
+  scene.send({ type: 'pose', role: 'leader', q });
+  if (teleop()) sliders(q);
+}
+function leaderChanged() {
+  const real = !!leaderUsb.arm, { state } = leaderUsb.link;
+  $('leaderBar').hidden = !teleop();
+  $('leaderText').innerHTML = real ? 'Leader: <b>your leader arm</b>. Move it: the grey arm in the picture should move too.' : 'Leader: <b>the sliders below</b>. Got a real leader arm? Connect it too.';
+  $('leaderUsb').textContent = real ? 'Disconnect' : state === 'connecting' ? 'Connecting…' : '🔌 Connect my leader';
+  $<HTMLButtonElement>('leaderUsb').disabled = state === 'connecting' || (real && !!running);
+  $('handsTitle').textContent = teleop() ? 'The leader’s joints' : 'Move it by hand';
+}
+let unfollowLeader: (() => void) | null = null;
+leaderUsb.addEventListener('change', () => {
+  const { state } = leaderUsb.link;
+  if (state === 'connecting') return leaderChanged();
+  if (running && teleop()) stop();
+  unfollowLeader?.();
+  unfollowLeader = leaderUsb.arm ? follow(onLeader, leaderUsb) : null;
+  if (state === 'ready') { $('wake').hidden = true; toast('🎮 Your leader is connected!'); }
+  if (state === 'error') notConnected(leaderUsb);
+  controls();
+});
+$('leaderUsb').onclick = async () => {
+  if (leaderUsb.arm) await leaderUsb.disconnect();
+  else if (!leaderUsb.supported) await ask('Use Chrome or Edge on a computer', '<p>Only these browsers can talk to the arm over USB. The sliders work everywhere.</p>', 'OK', 'Close');
+  else if (await ask('🎮 Connect the leader', '<p>The leader is the arm with the <b>handle and trigger</b>. Next, the browser asks which USB port it is on.</p><p>Don’t pick the follower’s port by mistake. Afterwards, move the leader by hand and check that the grey arm in the picture moves.</p>', 'Choose the port')) await leaderUsb.connect();
+};
 
 // ---- graphs: one small one per joint, because their units and ranges differ ------------
 const SPAN = 20; // seconds shown
-const history: { t: number; q: Pose }[] = [];
+const history: { t: number; q: Pose; lead?: Pose }[] = [];
 const clock = () => performance.now() / 1000;
 let runFrom = 0, pointed: number | null = null;
 function remember(q: Pose) {
   const t = clock();
   if (history.length && t - history[history.length - 1].t < 0.035) return;
-  history.push({ t, q: { ...q } });
+  history.push({ t, q: { ...q }, lead: teleop() ? { ...leader.q } : undefined });
   if (history.length > 20000) history.splice(0, 5000);
 }
 $('graphs').innerHTML = MOTORS.map((m) => `<figure><figcaption>${MOTOR_INFO[m].name}<span id="n-${m}"></span></figcaption><canvas id="g-${m}" role="img" aria-label="${MOTOR_INFO[m].name}: angle over the last ${SPAN} seconds"></canvas></figure>`).join('');
@@ -104,6 +148,13 @@ function graphs() {
     g.beginPath(); g.moveTo(0, y(mid)); g.lineTo(w, y(mid)); g.stroke();
     g.fillStyle = '#5b6478'; g.font = '10px ui-monospace, monospace';
     g.fillText(`${hi}${unit(m)}`, 4, 12); g.fillText(`${lo}${unit(m)}`, 4, h - 4);
+    if (teleop()) {
+      g.strokeStyle = '#c2410c'; g.lineWidth = 2; g.setLineDash([5, 4]); g.beginPath();
+      let on = false;
+      for (const r of rows) { if (r.lead) { if (on) g.lineTo(x(r.t), y(r.lead[m])); else g.moveTo(x(r.t), y(r.lead[m])); } on = !!r.lead; }
+      if (on) g.lineTo(w, y(leader.q[m]));
+      g.stroke(); g.setLineDash([]);
+    }
     g.strokeStyle = '#2563eb'; g.lineWidth = 2; g.lineJoin = 'round'; g.beginPath();
     rows.forEach((r, i) => (i ? g.lineTo(x(r.t), y(r.q[m])) : g.moveTo(x(r.t), y(r.q[m]))));
     g.lineTo(w, y(pose[m])); g.stroke();
@@ -113,14 +164,14 @@ function graphs() {
     }
     $(`n-${m}`).textContent = `${(at?.q ?? pose)[m].toFixed(0)}${unit(m)}`;
   }
-  $('graphAt').textContent = at ? `${(now - at.t).toFixed(1)} seconds ago` : 'Point at a graph to read the values.';
+  $('graphAt').textContent = at ? `${(now - at.t).toFixed(1)} seconds ago` : teleop() ? 'Blue line: follower. Orange dashes: leader.' : 'Point at a graph to read the values.';
 }
 setInterval(graphs, 80);
 $('csv').onclick = () => {
   const rows = history.filter((r) => r.t >= runFrom);
   if (rows.length < 2) return toast('Move the arm or run a mission first.');
-  const head = ['time_s', ...MOTORS.map((m) => `${MOTOR_INFO[m].key}_${m === 'gripper' ? 'percent' : 'deg'}`), 'tip_x_cm', 'tip_y_cm', 'tip_z_cm'];
-  const body = rows.map(({ t, q }) => { const p = fk(q); return [(t - rows[0].t).toFixed(3), ...MOTORS.map((m) => q[m].toFixed(2)), p.x.toFixed(2), p.y.toFixed(2), p.z.toFixed(2)].join(','); });
+  const head = ['time_s', ...MOTORS.map((m) => `${MOTOR_INFO[m].key}_${m === 'gripper' ? 'percent' : 'deg'}`), 'tip_x_cm', 'tip_y_cm', 'tip_z_cm', ...(rows[0].lead ? MOTORS.map((m) => `leader_${MOTOR_INFO[m].key}`) : [])];
+  const body = rows.map(({ t, q, lead }) => { const p = fk(q); return [(t - rows[0].t).toFixed(3), ...MOTORS.map((m) => q[m].toFixed(2)), p.x.toFixed(2), p.y.toFixed(2), p.z.toFixed(2), ...(lead ? MOTORS.map((m) => lead[m].toFixed(2)) : [])].join(','); });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([[head.join(','), ...body].join('\n')], { type: 'text/csv' }));
   a.download = `robot-mission-${mission.n}.csv`;
@@ -163,7 +214,6 @@ const badLine = StateField.define<DecorationSet>({
   },
   provide: (f) => EditorView.decorations.from(f),
 });
-let mission = MISSIONS[0];
 let loading = false;
 const editor = new EditorView({
   parent: $('editor'),
@@ -205,7 +255,7 @@ function open(n: number) {
   $('mission').style.setProperty('--c', m.color);
   $('mission').innerHTML = `<div class="kick">MISSION ${m.n} · ${m.short.toUpperCase()}</div><h2><span class="em">${m.emoji}</span>${m.title}<span class="tag ${m.moves ? 'move' : ''}">${m.moves ? '🦾 the arm moves' : '👂 the arm stays still'}</span></h2>
     ${m.text.map((t, i) => `<div class="lv l${i + 1}"><p>${t}</p></div>`).join('')}<div class="try">${m.hint}</div>
-    <div class="nav">${n > 1 ? '<button class="btn soft" id="prev">← Previous</button>' : ''}${n < 10 ? '<button class="btn soft" id="next">Next →</button>' : ''}<a href="./#${m.stage}">📘 Read about this in the guide</a></div>`;
+    <div class="nav">${n > 1 ? '<button class="btn soft" id="prev">← Previous</button>' : ''}${n < MISSIONS.length ? '<button class="btn soft" id="next">Next →</button>' : ''}<a href="./#${m.stage}">📘 Read about this in the guide</a></div>`;
   document.getElementById('prev')?.addEventListener('click', () => open(n - 1));
   document.getElementById('next')?.addEventListener('click', () => open(n + 1));
   $('fileName').textContent = m.file;
@@ -216,20 +266,24 @@ function open(n: number) {
   scene.send({ type: 'trail', mode: 'off' });
   scene.send({ type: 'trail', mode: 'clear' });
   cubeBack();
+  scene.send({ type: 'leader', on: teleop() });
+  if (teleop()) { if (!leaderUsb.arm) onLeader({ ...pose }); }
+  else sliders(pose);
+  controls();
   nodes();
 }
 
 // ---- running a program ----------------------------------------------------------------------
 let python3: Worker, ready = false;
-let running: { abort: AbortController; tilt: number } | null = null;
 function status(kind: '' | 'ok' | 'warn' | 'bad', text: string) { $('status').className = `pill status ${kind}`; $('statusText').textContent = text; }
 function controls() {
   $<HTMLButtonElement>('run').disabled = !ready || !!running;
   $<HTMLButtonElement>('stop').disabled = !running;
   $('halt').hidden = !(running && usb.arm);
-  const slide = !usb.arm && (!running || screen.loose);
+  const slide = teleop() ? !leaderUsb.arm : !usb.arm && (!running || screen.loose);
   MOTORS.forEach((m) => (input(m).disabled = !slide));
-  $('handsNote').textContent = usb.arm ? 'These follow your real arm. The program relaxes it when you may move it.' : slide ? 'Move the sliders to move the arm.' : 'The motors are holding the arm. The sliders come back when it relaxes.';
+  leaderChanged();
+  $('handsNote').textContent = teleop() ? (leaderUsb.arm ? 'These follow your leader arm.' : 'Press Run, then move these. The follower copies them.') : usb.arm ? 'These follow your real arm. The program relaxes it when you may move it.' : slide ? 'Move the sliders to move the arm.' : 'The motors are holding the arm. The sliders come back when it relaxes.';
 }
 function boot() {
   ready = false;
@@ -265,6 +319,7 @@ async function run() {
   scene.send({ type: 'trail', mode: 'off' });
   scene.send({ type: 'trail', mode: 'clear' });
   banner('');
+  blocked = false;
   runFrom = clock();
   screen.loose = false;
   running = { abort: new AbortController(), tilt: 40 };
@@ -334,12 +389,71 @@ function banner(big: string, small = '', kind = '') {
 type Angles = Record<string, number>;
 const fromKeys = (a: Angles) => Object.fromEntries(MOTORS.filter((m) => a[MOTOR_INFO[m].key] !== undefined).map((m) => [m, a[MOTOR_INFO[m].key]])) as Partial<Pose>;
 const toKeys = (q: Partial<Pose>) => Object.fromEntries((Object.keys(q) as Motor[]).map((m) => [MOTOR_INFO[m].key, q[m]])) as Angles;
+const within = (r: Robot, m: Motor, v: number) => { const [lo, hi] = r.limits(m); return Math.max(lo, Math.min(hi, v)); };
+let blocked = false;
+/** Shows a button on the robot stage and waits for it. */
+function pressed(text: string, signal: AbortSignal) {
+  return new Promise<void>((done, stopped) => {
+    const b = $('teachSave');
+    b.textContent = `📍 ${text}`;
+    $('teach').hidden = false;
+    b.focus({ preventScroll: true });
+    const over = () => { $('teach').hidden = true; b.onclick = null; signal.removeEventListener('abort', end); };
+    const end = () => { over(); stopped(new Stopped()); };
+    b.onclick = () => { over(); done(); };
+    signal.addEventListener('abort', end);
+  });
+}
 const LOST = 'That point is out of reach';
 
 const asks: Record<string, (...a: any[]) => unknown> = {
+  number: async (text: string, low: number, high: number) => {
+    const n = await askNumber(text, low, high, running!.abort.signal);
+    if (n === null) throw new Fail('No number was chosen, so the program ended.');
+    return n;
+  },
+  leader: async () => {
+    const r = robot(), arm = leaderUsb.arm;
+    if (arm && performance.now() - leader.at > 100) onLeader(await arm.pose());
+    return toKeys(Object.fromEntries(MOTORS.map((m) => [m, within(r, m, leader.q[m])])));
+  },
+  async leader_relax() {
+    const arm = leaderUsb.arm;
+    if (arm && (await arm.web.isStiff()) && !(await relaxReal(arm))) throw new Fail('The leader was not relaxed, so the program ended.');
+  },
+  async track(a: Angles) {
+    try {
+      await robot().step(fromKeys(a));
+      if (blocked) banner('');
+      blocked = false;
+      return true;
+    } catch (e) {
+      if (!(e instanceof Fail)) throw e;
+      if (!blocked) banner('✋ Follower waits', 'The table is in the way. Raise the leader.');
+      blocked = true;
+      return false;
+    }
+  },
+  async teach(text: string) {
+    const { signal } = running!.abort;
+    await pressed(text, signal);
+    const r = robot(), now = await r.pose(), taught = running!.taught;
+    const q = Object.fromEntries(MOTORS.map((m) => [m, within(r, m, now[m])])) as Pose;
+    const c = chain(q);
+    if (Math.min(c.tip.z, c.wrist.z - 2) < FLOOR) { toast('🔼 That is too close to the table. Raise the arm a little and save again.', 5000); return false; }
+    try {
+      if (taught) guard(r, taught, q);
+    } catch {
+      toast('🔼 The way here from the last waypoint goes through the table. Choose a higher place.', 5000);
+      return false;
+    }
+    running!.taught = q;
+    return toKeys(q);
+  },
   move: (a: Angles, seconds: number, even: boolean) => robot().move(fromKeys(a), Math.max(0, seconds), !even, running!.abort.signal),
   step: (a: Angles) => robot().step(fromKeys(a)),
-  read: async () => toKeys(await robot().pose()),
+  // while copying a leader, the reading the picture just used is fresh enough: more copies per second
+  read: async () => toKeys(teleop() && performance.now() - poseAt < 60 ? pose : await robot().pose()),
   async relax() {
     const r = robot();
     if (usb.arm) { if (!(await relaxReal(usb.arm))) throw new Fail('The arm was not relaxed, so the program ended.'); }

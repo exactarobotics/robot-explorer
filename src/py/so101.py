@@ -44,6 +44,18 @@ class Arm:
         self._check(joints)
         await _call("step", joints)
 
+    async def track(self, **joints):
+        """Like step, for copying a leader: near the table the arm waits instead of ending the program.
+        Returns False while it waits."""
+        self._check(joints)
+        return await _call("track", joints)
+
+    async def teach(self, text="Save this pose"):
+        """Show a button and wait. You move the relaxed arm and press it. Returns the angles."""
+        while not (angles := await _call("teach", str(text))):
+            pass  # the page said why this pose can't be used: try another
+        return angles
+
     async def follow(self, path, seconds):
         """Move along path(t), which gives a dictionary of angles for the time t."""
         await self.move(1.2, **await _value(path(0.0)))
@@ -90,7 +102,25 @@ class Arm:
                 raise RobotError(f"There is no joint called '{name}'. Use one of: {', '.join(JOINTS)}.")
 
 
+class Leader:
+    """The arm you move by hand: your real leader arm, or the sliders."""
+
+    async def read(self):
+        """Its angles, kept inside what the follower can do."""
+        return await _call("leader")
+
+    async def relax(self):
+        """Motors off, so you can move it."""
+        await _call("leader_relax")
+
+
 arm = Arm()
+leader = Leader()
+
+
+async def ask_number(text, low, high):
+    """Ask for a whole number on screen."""
+    return int(await _call("number", str(text), int(low), int(high)))
 
 
 async def sleep(seconds):
@@ -145,7 +175,7 @@ async def _input(prompt=""):
 
 
 # ---------------------------------------------------------------------------
-_WAITS = {"move", "step", "follow", "go_to", "read", "relax", "hold", "record", "sleep", "countdown", "ik", "fk", "send", "pen", "cube_back", "balls", "gpu_search", "input"}
+_WAITS = {"move", "step", "track", "teach", "ask_number", "follow", "go_to", "read", "relax", "hold", "record", "sleep", "countdown", "ik", "fk", "send", "pen", "cube_back", "balls", "gpu_search", "input"}
 
 
 def _called(node):
@@ -191,7 +221,7 @@ def _with_waiting(tree):
 async def run(source):
     """Run a mission. Returns None, or (line, message) of the error."""
     time.sleep = sleep
-    space = {k: v for k, v in globals().items() if k in {"arm", "sleep", "countdown", "ik", "fk", "send", "pen", "cube_back", "balls", "gpu_search", "RobotError", "JOINTS", "_value", "math"}}
+    space = {k: v for k, v in globals().items() if k in {"arm", "leader", "ask_number", "sleep", "countdown", "ik", "fk", "send", "pen", "cube_back", "balls", "gpu_search", "RobotError", "JOINTS", "_value", "math"}}
     space |= {"input": _input, "__name__": "__main__"}
     try:
         code = compile(_with_waiting(ast.parse(source, "mission.py")), "mission.py", "exec", flags=ast.PyCF_ALLOW_TOP_LEVEL_AWAIT)

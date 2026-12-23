@@ -3,7 +3,7 @@
 A hands-on website about a real robot arm, the SO-101, for students aged 14 to 18. By Exacta Robotics.
 
 - **Guide** (`index.html`): six stages with an experiment each, quizzes, badges and a printable certificate. Three levels of explanation.
-- **Missions** (`missions.html`): ten Python programs students can read, change and run. They run in the browser, on the arm on screen or on a real arm.
+- **Missions** (`missions.html`): twelve Python programs students can read, change and run. They run in the browser, on the arm on screen or on a real arm.
 - **Calibrate** (`calibrate.html`): four steps that teach a real arm its middle and its limits. The result is stored in the motors, the same way LeRobot does it.
 
 Nothing to install and no accounts. Progress and code stay in the student's browser.
