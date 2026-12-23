@@ -17,6 +17,7 @@ export type ToScene =
   | { type: 'start'; canvas: OffscreenCanvas; ratio: number; look: Look }
   | { type: 'size'; w: number; h: number }
   | { type: 'pose'; role: Role; q: Pose }
+  | { type: 'only'; role: Role }
   | { type: 'turn'; dx: number; dy: number }
   | { type: 'view'; name: View }
   | { type: 'balls'; at: (Point & { state: BallState })[] }
@@ -233,6 +234,8 @@ async function start({ canvas, ratio, look }: Extract<ToScene, { type: 'start' }
     } else if (msg.type === 'run') {
       before = performance.now();
       renderer.setAnimationLoop(msg.on ? frame : null);
+    } else if (msg.type === 'only') {
+      for (const r of ROLES) arms[r].root.visible = r === msg.role;
     } else if (msg.type === 'turn') {
       around -= msg.dx * 0.008;
       up = Math.min(1.45, Math.max(0.03, up + msg.dy * 0.008));

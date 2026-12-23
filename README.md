@@ -4,6 +4,7 @@ A hands-on website about a real robot arm, the SO-101, for students aged 14 to 1
 
 - **Guide** (`index.html`): six stages with an experiment each, quizzes, badges and a printable certificate. Three levels of explanation.
 - **Missions** (`missions.html`): ten Python programs students can read, change and run. They run in the browser, on the arm on screen or on a real arm.
+- **Calibrate** (`calibrate.html`): four steps that teach a real arm its middle and its limits. The result is stored in the motors, the same way LeRobot does it.
 
 Nothing to install and no accounts. Progress and code stay in the student's browser.
 
@@ -27,7 +28,7 @@ Every push to `main` publishes the site. Once, on GitHub: **Settings → Pages �
 
 ## The real arm
 
-Use Chrome or Edge on a computer and choose **Connect my arm**. The arm must be [calibrated](https://exactarobotics.github.io/so101-starter/calibration/) once.
+Use Chrome or Edge on a computer and choose **Connect my arm**. The arm must be calibrated once, which the **Calibrate** page (`calibrate.html`) does in the browser.
 
 - Connecting never moves the arm or switches its motors on.
 - The red Stop button and the Esc key stop it, and it holds its position.
@@ -43,6 +44,7 @@ Use Chrome or Edge on a computer and choose **Connect my arm**. The arm must be 
 | `src/missions/` | The Python missions and their texts |
 | `src/missions.ts` | The missions page |
 | `src/py/so101.py` | What a mission can use: `arm.move`, `arm.go_to`, `ik`, … |
+| `src/calibrate.ts`, `src/usb/calibrate.ts` | The calibration page and its steps |
 | `src/robot.ts`, `src/usb/` | The on-screen arm, the real arm and the USB protocol |
 | `src/kin.ts` | Forward and inverse kinematics |
 | `src/scene/` | The 3D leader and follower |

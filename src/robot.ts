@@ -211,7 +211,7 @@ class Usb extends EventTarget {
   }
 }
 
-function explain(e: unknown) {
+export function explain(e: unknown) {
   if (e instanceof Fail || e instanceof BusError) return e.message;
   const msg = e instanceof Error ? e.message : String(e);
   if (/open|denied|Network|Security/i.test(msg)) return 'The browser could not open that port. Close other programs or tabs that use the arm. On Ubuntu, run this once and try again: sudo chmod 666 /dev/ttyACM*';

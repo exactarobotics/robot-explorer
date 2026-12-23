@@ -9,6 +9,6 @@ for (const f of files) cpSync(`node_modules/pyodide/${f}`, `public/pyodide/${f}`
 
 export default defineConfig({
   base: process.env.BASE_PATH || './',
-  build: { target: 'es2023', rolldownOptions: { input: ['index.html', 'missions.html'] }, chunkSizeWarningLimit: 1500 },
+  build: { target: 'es2023', rolldownOptions: { input: ['index.html', 'missions.html', 'calibrate.html'] }, chunkSizeWarningLimit: 1500 },
   worker: { format: 'es' },
 });

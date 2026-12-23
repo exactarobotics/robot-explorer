@@ -37,9 +37,8 @@ export class WebArm {
     this.who = who;
   }
 
-  /** Checks all six motors answer and reads their calibration. */
-  static async open(bus: Bus, who: string) {
-    const arm = new WebArm(bus, who);
+  /** Checks that all six motors answer. */
+  static async check(bus: Bus, who: string) {
     const missing: Motor[] = [];
     for (const m of MOTORS) if (!(await bus.ping(idOf(m)))) missing.push(m);
     if (missing.length === MOTORS.length) {
@@ -48,6 +47,12 @@ export class WebArm {
     if (missing.length) {
       throw new Fail(`${missing.map(NICE).join(', ')} did not answer (motor ID ${missing.map(idOf).join(', ')}). Check its cable, and that its motor ID was set.`);
     }
+  }
+
+  /** Checks all six motors answer and reads their calibration. */
+  static async open(bus: Bus, who: string) {
+    const arm = new WebArm(bus, who);
+    await WebArm.check(bus, who);
     let blank = 0;
     for (const m of MOTORS) {
       const lo = await bus.read(idOf(m), 'Min_Position_Limit');
@@ -57,7 +62,7 @@ export class WebArm {
       arm.ranges[m] = [lo, hi];
     }
     if (blank === MOTORS.length) {
-      throw new Fail(`The ${who} is not calibrated yet: its motors still have the factory limits. Calibrate it once with the setup guide, then connect again.`);
+      throw new Fail(`The ${who} is not calibrated yet: its motors still have the factory limits. Calibrate it once, then connect again.`);
     }
     return arm;
   }

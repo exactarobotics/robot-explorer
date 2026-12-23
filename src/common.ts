@@ -90,8 +90,6 @@ export function ask(title: string, html: string, yes: string, no = 'Not now') {
   });
 }
 
-const SETUP = 'https://exactarobotics.github.io/so101-starter/';
-
 /** The "Connect my arm" button in the top bar. */
 export function usbButton() {
   const b = $<HTMLButtonElement>('usb');
@@ -109,7 +107,11 @@ export function usbButton() {
       const p = document.createElement('p');
       p.className = 'bad';
       p.textContent = usb.link.error ?? '';
-      ask('The arm did not connect', `${p.outerHTML}<p><a href="${SETUP}calibration/" target="_blank" rel="noopener">Setup guide: check and calibrate the arm</a></p>`, 'Choose the port again', 'Close').then((again) => { if (again) usb.connect(); });
+      const uncalibrated = /calibrat/i.test(p.textContent);
+      ask('The arm did not connect', p.outerHTML, uncalibrated ? '📐 Calibrate it now' : 'Choose the port again', 'Close').then((yes) => {
+        if (yes && uncalibrated) location.href = 'calibrate.html';
+        else if (yes) usb.connect();
+      });
     }
   });
   b.onclick = async () => {
@@ -117,7 +119,7 @@ export function usbButton() {
       if (await ask('Disconnect the arm?', '<p>The motors stay as they are. If they are holding the arm up, support it before you switch the power off.</p>', 'Disconnect', 'Keep it connected')) await usb.disconnect();
     } else if (!usb.supported) {
       await ask('Use Chrome or Edge on a computer', '<p>Only these browsers can talk to the arm over USB. Everything else here works with the on-screen arm.</p>', 'OK', 'Close');
-    } else if (await ask('🦺 Before you connect a real arm', `<ul><li>🧹 Is the space around the arm clear?</li><li>⏹️ Stop is the red button or the <b>Esc</b> key.</li><li>🧑‍🏫 Is a teacher or another adult with you?</li><li>📏 Has the arm been <a href="${SETUP}calibration/" target="_blank" rel="noopener">calibrated</a> once?</li></ul><p>Connecting doesn’t move the arm. Next, the browser asks which USB port it is on. Pick the <b>follower</b>.</p>`, 'Choose the port')) await usb.connect();
+    } else if (await ask('🦺 Before you connect a real arm', `<ul><li>🧹 Is the space around the arm clear?</li><li>⏹️ Stop is the red button or the <b>Esc</b> key.</li><li>🧑‍🏫 Is a teacher or another adult with you?</li><li>📏 Has the arm been <a href="calibrate.html">calibrated</a> once?</li></ul><p>Connecting doesn’t move the arm. Next, the browser asks which USB port it is on. Pick the <b>follower</b>.</p>`, 'Choose the port')) await usb.connect();
   };
   show();
 }
