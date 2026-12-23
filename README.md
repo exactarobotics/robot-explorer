@@ -5,8 +5,9 @@ A hands-on website about a real robot arm, the SO-101, for students aged 14 to 1
 - **Guide** (`index.html`): six stages with an experiment each, quizzes, badges and a printable certificate. Three levels of explanation.
 - **Missions** (`missions.html`): twelve Python programs students can read, change and run. They run in the browser, on the arm on screen or on a real arm.
 - **Calibrate** (`calibrate.html`): four steps that teach a real arm its middle and its limits. The result is stored in the motors, the same way LeRobot does it.
+- **Account** (`account.html`): students can sign up, sign in and see their progress. It is optional.
 
-Nothing to install and no accounts. Progress and code stay in the student's browser.
+Nothing to install. Progress and code are kept in the student's browser, and in their account if they have one.
 
 ## Run it
 
@@ -21,6 +22,19 @@ npm run dev
 ```
 
 `npm run build` makes the website in `dist/`, and `npm test` checks the arm's geometry.
+
+## Student accounts
+
+Accounts and progress are kept in [Firebase](https://firebase.google.com) (free Spark plan). To connect a project:
+
+1. In the Firebase console, create a project and leave it on the Spark plan.
+2. **Authentication → Sign-in method**: enable **Email/Password**.
+3. **Firestore Database**: create a database in production mode, then paste `firestore.rules` under **Rules** and publish. These rules are what keeps students out of each other's progress.
+4. **Project settings → Your apps → Web**: register an app and copy its `firebaseConfig` values into `src/firebase.ts`. They are not secret.
+
+While `src/firebase.ts` has no project, the site hides everything about accounts.
+
+To try it without a project, run `npx firebase-tools emulators:start --project demo-robot-explorer` and, in a second terminal, `VITE_EMULATOR=1 npm run dev`.
 
 ## Publish it
 
@@ -45,6 +59,7 @@ Use Chrome or Edge on a computer and choose **Connect my arm**. The arm must be 
 | `src/missions.ts` | The missions page |
 | `src/py/so101.py` | What a mission can use: `arm.move`, `arm.go_to`, `ik`, … |
 | `src/calibrate.ts`, `src/usb/calibrate.ts` | The calibration page and its steps |
+| `src/account*.ts`, `src/cloud.ts`, `src/progress.ts` | Accounts and saved progress |
 | `src/robot.ts`, `src/usb/` | The on-screen arm, the real arm and the USB protocol |
 | `src/kin.ts` | Forward and inverse kinematics |
 | `src/scene/` | The 3D leader and follower |

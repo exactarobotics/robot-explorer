@@ -30,3 +30,8 @@ dialog.usb-box::backdrop { background: #1f263866; }
 .usb-box .number input { font: inherit; font-size: 30px; font-weight: 900; width: 110px; text-align: center; border: 3px solid var(--ink); border-radius: 16px; background: #fff; color: var(--ink); appearance: textfield; }
 .usb-box .number input::-webkit-inner-spin-button { display: none; }
 .usb-box .number button { font-size: 26px; width: 58px; line-height: 1; } .usb-box .range { text-align: center; color: var(--dim); font-size: 15px; }
+.account { display: inline-flex; align-items: center; gap: 7px; font-weight: 800; font-size: 14.5px; background: var(--paper); color: var(--ink); border: 2px solid var(--line); border-radius: 999px; padding: 5px 13px; white-space: nowrap; text-decoration: none; }
+.account[hidden] { display: none; } .account .word { max-width: 110px; overflow: hidden; text-overflow: ellipsis; }
+.account[data-saving='saved'] { border-color: var(--mint); } .account[data-saving='waiting'] { border-color: var(--sun); }
+@media (max-width: 1390px) { .top .brand small { display: none; } }
+@media (max-width: 1200px) { .account .word { display: none; } .account { padding: 5px 10px; } }

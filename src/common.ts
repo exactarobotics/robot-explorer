@@ -1,15 +1,65 @@
 // Shared by both pages: saved progress, levels, messages, confetti, and the
 // button that connects a real arm.
+import { accountButton, keep, leave, load, rename, user } from './account.ts';
+import { changes, copy, merge, type Progress } from './progress.ts';
 import { usb, type RealArm, type Usb } from './robot.ts';
 import { Stopped } from './usb/robot.ts';
 
 export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
-const KEY = 'robot-explorer.v1';
-export interface Progress { level: 1 | 2 | 3; badges: Record<string, true>; stars: Record<string, true>; name: string; code: Record<string, string> }
-export const progress: Progress = { level: 2, badges: {}, stars: {}, name: '', code: {} };
-try { Object.assign(progress, JSON.parse(localStorage.getItem(KEY) ?? '{}')); } catch { /* start fresh */ }
-export const save = () => { try { localStorage.setItem(KEY, JSON.stringify(progress)); } catch { /* private window */ } };
+export const progress: Progress = load();
+/** Tells the page that progress arrived from the student's account. */
+export const news = new EventTarget();
+export type Saving = 'saved' | 'saving' | 'waiting';
+let timer = 0, sending: Promise<unknown> = Promise.resolve();
+const say = (state: Saving) => {
+  document.getElementById('account')?.setAttribute('data-saving', state);
+  news.dispatchEvent(new CustomEvent('saving', { detail: state }));
+};
+/** Keep the progress in this browser and, a moment later, in the student's account. */
+export const save = () => {
+  keep(progress);
+  if (!user) return;
+  rename(progress.name);
+  say('saving');
+  clearTimeout(timer);
+  timer = window.setTimeout(send, 2500);
+};
+/** Send what is waiting now. Resolves false if the account can't be reached. */
+export async function send() {
+  clearTimeout(timer);
+  timer = 0;
+  // one at a time, so an older copy never arrives last
+  const job = sending.then(async () => (await import('./cloud.ts')).push(progress));
+  sending = job.catch(() => undefined);
+  return job.then(() => { if (!timer) say('saved'); return true; }, () => { say('waiting'); return false; });
+}
+/** Fetches the student's progress from their account when a page opens. */
+export async function account() {
+  accountButton();
+  if (!user) return;
+  say('saving');
+  document.addEventListener('visibilitychange', () => { if (document.hidden && timer) send(); });
+  addEventListener('online', send);
+  try {
+    const cloud = await import('./cloud.ts');
+    if (!(await cloud.valid())) { leave(); location.reload(); return; }
+    const before = copy(progress), job = cloud.sync(before);
+    sending = job.catch(() => undefined);
+    const all = await job;
+    // what the student did while this was on its way stays
+    Object.assign(progress, merge(before, progress, all));
+    keep(progress);
+    rename(progress.name);
+    accountButton();
+    news.dispatchEvent(new Event('progress'));
+    if (changes(all, progress).length) save();
+    else say('saved');
+  } catch (e) {
+    console.warn('account:', e);
+    say('waiting');
+  }
+}
 
 /** Reduced motion: no confetti, no looping demos. */
 export const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -29,6 +79,7 @@ export function levels(onChange: () => void) {
   };
   all.forEach((b) => (b.onclick = () => set(Number(b.dataset.l) as Progress['level'])));
   set(progress.level);
+  news.addEventListener('progress', () => set(progress.level));
 }
 
 export function faces() {

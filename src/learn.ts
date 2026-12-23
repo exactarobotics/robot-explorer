@@ -2,7 +2,7 @@
 // certificate. Structure and experiments adapted from WebRobot's student guide
 // (MIT, Copyright (c) 2026 ailab-kr contributors).
 import { HOME, MOTORS, MOTOR_INFO, unit, type Motor, type Pose } from './arm.ts';
-import { $, confetti, faces, levels, onRealArm, progress, relaxReal, save, still, stopButton, toast, usbButton } from './common.ts';
+import { $, account, confetti, faces, levels, news, onRealArm, progress, relaxReal, save, still, stopButton, toast, usbButton } from './common.ts';
 import { drawHands } from './hands.ts';
 import { fk } from './kin.ts';
 import { QUIZ, WORDS } from './quiz.ts';
@@ -16,6 +16,7 @@ faces();
 drawHands($('storyHands'), '#f43f5e', ['Long, long ago · a stone', 'Later · a tool', 'Now · a phone with AI', 'Next · the hand of an AI']);
 usbButton();
 stopButton();
+account();
 
 // ---- badges and certificate --------------------------------------------------
 function showBadges() {
@@ -28,7 +29,7 @@ function showBadges() {
 }
 function earn(stage: number) {
   if (progress.badges[stage]) return;
-  progress.badges[stage] = true;
+  progress.badges[stage] = Date.now();
   save();
   showBadges();
   confetti();
@@ -45,6 +46,11 @@ const showName = () => {
 };
 nameIn.oninput = showName;
 showName();
+news.addEventListener('progress', () => {
+  if (document.activeElement !== nameIn) nameIn.value = progress.name;
+  showName();
+  showBadges();
+});
 $('c-date').textContent = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
 $('c-print').onclick = () => print();
 

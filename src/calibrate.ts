@@ -1,7 +1,7 @@
 // The calibration page: connect, middle pose, move every joint, try it.
 // The motors are off the whole time, so this page never moves the arm.
 import { MOTORS, MOTOR_INFO, poseOf, type Motor, type Pose } from './arm.ts';
-import { $, ask, confetti, faces, levels, still, toast } from './common.ts';
+import { $, account, ask, confetti, faces, levels, still, toast } from './common.ts';
 import { explain, usb } from './robot.ts';
 import { arm3d } from './scene/scene.ts';
 import { Bus, serialTransport } from './usb/bus.ts';
@@ -21,6 +21,7 @@ let busy = false;
 
 faces();
 levels(() => {});
+account();
 const scene = arm3d($('view'));
 const show = (q: Pose) => scene.send({ type: 'pose', role: kind, q });
 const caption = (t: string) => { if ($('caption').textContent !== t) $('caption').textContent = t; };

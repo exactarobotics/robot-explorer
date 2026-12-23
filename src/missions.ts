@@ -5,7 +5,7 @@ import { StateEffect, StateField } from '@codemirror/state';
 import { Decoration, EditorView, keymap, type DecorationSet } from '@codemirror/view';
 import { basicSetup } from 'codemirror';
 import { HOME, MOTORS, MOTOR_INFO, unit, type Motor, type Pose } from './arm.ts';
-import { $, ask, askNumber, confetti, faces, levels, notConnected, progress, relaxReal, save, stopButton, toast, usbButton } from './common.ts';
+import { $, account, ask, askNumber, confetti, faces, levels, news, notConnected, progress, relaxReal, save, stopButton, toast, usbButton } from './common.ts';
 import { gpuSearch } from './gpu.ts';
 import { chain, fk, ik, type Point } from './kin.ts';
 import { MISSIONS } from './missions/index.ts';
@@ -366,7 +366,7 @@ function finished(error: [number, string] | null) {
   } else if (mission.n === 6 && !usb.arm && !cube.good) say('The program finished, but the cube isn’t on the target yet. Which step went wrong?', 'warn');
   else {
     const fresh = !progress.stars[mission.n];
-    progress.stars[mission.n] = true;
+    progress.stars[mission.n] = Date.now();
     save();
     nodes();
     say(`${fresh ? '⭐ Mission complete! ' : 'Done! '}Now try the challenge above.`, 'ok');
@@ -488,5 +488,11 @@ async function answer({ id, name, args }: { id: number; name: string; args: unkn
 }
 
 levels(() => {});
+news.addEventListener('progress', () => {
+  nodes();
+  const code = progress.code[mission.n] ?? mission.code;
+  if (!running && editor.state.doc.toString() !== code) setCode(code);
+});
+account();
 robotChanged();
 open(Number(new URLSearchParams(location.search).get('m')) || 1);
