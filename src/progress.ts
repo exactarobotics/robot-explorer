@@ -5,6 +5,11 @@ export type Level = 1 | 2 | 3;
 export type Done = Record<string, true | number>;
 export interface Progress { level: Level; badges: Done; stars: Done; name: string; code: Record<string, string> }
 
+/** Both robots share one account. The planar robot's stages and missions are kept as "p1", "p2"…, the SO-101's as "1", "2"…. */
+export type RobotName = 'planar' | 'so101';
+export const keyOf = (robot: RobotName, n: number) => (robot === 'planar' ? `p${n}` : String(n));
+export const mine = (d: Record<string, unknown>, robot: RobotName) => Object.keys(d).filter((k) => k.startsWith('p') === (robot === 'planar')).length;
+
 export const empty = (): Progress => ({ level: 2, badges: {}, stars: {}, name: '', code: {} });
 export const copy = (p: Progress): Progress => JSON.parse(JSON.stringify(p));
 /** Fills in whatever is missing or of the wrong kind. */

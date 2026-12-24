@@ -1,14 +1,12 @@
 // The missions page: a Python program on the right, the robot on the left.
 // Layout adapted from WebRobot's classroom (MIT, Copyright (c) 2026 ailab-kr contributors).
-import { python } from '@codemirror/lang-python';
-import { StateEffect, StateField } from '@codemirror/state';
-import { Decoration, EditorView, keymap, type DecorationSet } from '@codemirror/view';
-import { basicSetup } from 'codemirror';
 import { HOME, MOTORS, MOTOR_INFO, unit, type Motor, type Pose } from './arm.ts';
 import { $, account, ask, askNumber, confetti, faces, levels, news, notConnected, progress, relaxReal, save, stopButton, toast, usbButton } from './common.ts';
+import { codeEditor } from './editor.ts';
 import { gpuSearch } from './gpu.ts';
 import { chain, fk, ik, type Point } from './kin.ts';
 import { MISSIONS } from './missions/index.ts';
+import { mine } from './progress.ts';
 import { Fail, FLOOR, follow, guard, leaderUsb, ScreenArm, Stopped, usb, type Robot } from './robot.ts';
 import { arm3d } from './scene/scene.ts';
 import type { BallState, View } from './scene/worker.ts';
@@ -204,37 +202,14 @@ let view = 0;
 $('nextView').onclick = () => scene.send({ type: 'view', name: VIEWS[(view = (view + 1) % VIEWS.length)] });
 
 // ---- the editor -------------------------------------------------------------------------
-const markLine = StateEffect.define<number>();
-const badLine = StateField.define<DecorationSet>({
-  create: () => Decoration.none,
-  update(d, tr) {
-    if (tr.docChanged) d = Decoration.none;
-    for (const e of tr.effects) if (e.is(markLine)) d = e.value > 0 && e.value <= tr.state.doc.lines ? Decoration.set([Decoration.line({ class: 'cm-bad-line' }).range(tr.state.doc.line(e.value).from)]) : Decoration.none;
-    return d;
-  },
-  provide: (f) => EditorView.decorations.from(f),
-});
-let loading = false;
-const editor = new EditorView({
-  parent: $('editor'),
-  extensions: [
-    keymap.of([{ key: 'Mod-Enter', run: () => (run(), true) }]),
-    basicSetup, python(), badLine,
-    EditorView.contentAttributes.of({ 'aria-label': 'Python program' }),
-    EditorView.updateListener.of((u) => {
-      if (!u.docChanged || loading) return;
-      const code = u.state.doc.toString();
-      if (code === mission.code) delete progress.code[mission.n];
-      else progress.code[mission.n] = code;
-      save();
-      $('edited').hidden = !progress.code[mission.n];
-    }),
-  ],
+const editor = codeEditor($('editor'), () => run(), (code) => {
+  if (code === mission.code) delete progress.code[mission.n];
+  else progress.code[mission.n] = code;
+  save();
+  $('edited').hidden = !progress.code[mission.n];
 });
 function setCode(code: string) {
-  loading = true;
-  editor.dispatch({ changes: { from: 0, to: editor.state.doc.length, insert: code } });
-  loading = false;
+  editor.set(code);
   $('edited').hidden = !progress.code[mission.n];
 }
 $('reset').onclick = () => { delete progress.code[mission.n]; save(); setCode(mission.code); };
@@ -243,7 +218,7 @@ type Mood = '' | 'ok' | 'bad' | 'warn';
 function say(html: string, mood: Mood = '') { $('exa').innerHTML = html; $('exa').className = `bubble ${mood}`; }
 
 function nodes() {
-  $('stars').textContent = String(Object.keys(progress.stars).length);
+  $('stars').textContent = String(mine(progress.stars, 'so101'));
   $('nodes').innerHTML = MISSIONS.map((m) => `<button class="node${m === mission ? ' on' : ''}${progress.stars[m.n] ? ' done' : ''}" data-m="${m.n}" style="--c:${m.color}"${m === mission ? ' aria-current="true"' : ''}><span class="dot">${m.emoji}</span><span class="no">${m.n}</span><span class="lbl">${m.title}</span></button>`).join('');
   document.querySelectorAll<HTMLElement>('#nodes .node').forEach((b) => (b.onclick = () => open(Number(b.dataset.m))));
 }
@@ -314,7 +289,7 @@ async function run() {
   }
   $('wake').hidden = true;
   $('out').textContent = '';
-  editor.dispatch({ effects: markLine.of(0) });
+  editor.mark(0);
   scene.send({ type: 'balls', at: [] });
   scene.send({ type: 'trail', mode: 'off' });
   scene.send({ type: 'trail', mode: 'clear' });
@@ -326,7 +301,7 @@ async function run() {
   status('warn', 'Running');
   say('Watch the robot! 👀');
   controls();
-  python3.postMessage({ type: 'run', code: editor.state.doc.toString() });
+  python3.postMessage({ type: 'run', code: editor.code() });
 }
 function stop() {
   if (!running) return;
@@ -362,7 +337,7 @@ function finished(error: [number, string] | null) {
     where.className = 'err';
     where.textContent = line ? `Line ${line}. ` : '';
     $('exa').append(where, text);
-    if (line) editor.dispatch({ effects: [markLine.of(line), EditorView.scrollIntoView(editor.state.doc.line(Math.min(line, editor.state.doc.lines)).from, { y: 'center' })] });
+    if (line) editor.mark(line);
   } else if (mission.n === 6 && !usb.arm && !cube.good) say('The program finished, but the cube isn’t on the target yet. Which step went wrong?', 'warn');
   else {
     const fresh = !progress.stars[mission.n];
@@ -491,7 +466,7 @@ levels(() => {});
 news.addEventListener('progress', () => {
   nodes();
   const code = progress.code[mission.n] ?? mission.code;
-  if (!running && editor.state.doc.toString() !== code) setCode(code);
+  if (!running && editor.code() !== code) setCode(code);
 });
 account();
 robotChanged();

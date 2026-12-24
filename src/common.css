@@ -35,3 +35,14 @@ dialog.usb-box::backdrop { background: #1f263866; }
 .account[data-saving='saved'] { border-color: var(--mint); } .account[data-saving='waiting'] { border-color: var(--sun); }
 @media (max-width: 1390px) { .top .brand small { display: none; } }
 @media (max-width: 1200px) { .account .word { display: none; } .account { padding: 5px 10px; } }
+/* tablets: shorter words, so the top bar fits */
+@media (max-width: 1060px) { .usb .word { display: none; } .usb { padding: 9px 11px; } }
+@media (max-width: 900px) { .top .brand { font-size: 0; gap: 0; } .top .go .lbl { display: none; } }
+@media (max-width: 759px) { .top .wrap, .top .in { height: auto; min-height: 62px; flex-wrap: wrap; padding-block: 8px; } }
+/* Which robot: a strip above the top bar, on every page. */
+.robots { background: var(--ink); color: #fff; display: flex; align-items: center; justify-content: center; gap: 14px; padding: 7px 12px; font-size: 14.5px; font-weight: 700; }
+.robots > div { display: flex; gap: 4px; background: #ffffff1f; border-radius: 999px; padding: 3px; }
+.robots a { color: #e6ebf5; text-decoration: none; border-radius: 999px; padding: 4px 16px; white-space: nowrap; font-weight: 800; }
+.robots a:hover { background: #ffffff26; } .robots a.on { background: var(--sun); color: var(--ink); } .robots a:focus-visible { outline-color: #fff; }
+@media (max-width: 560px) { .robots .ask-robot { display: none; } .robots > div { flex: 1; } .robots a { flex: 1; text-align: center; padding: 5px 8px; } }
+@media print { .robots { display: none; } }

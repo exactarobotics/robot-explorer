@@ -3,14 +3,16 @@
 // (MIT, Copyright (c) 2026 ailab-kr contributors).
 import { HOME, MOTORS, MOTOR_INFO, unit, type Motor, type Pose } from './arm.ts';
 import { $, account, confetti, faces, levels, news, onRealArm, progress, relaxReal, save, still, stopButton, toast, usbButton } from './common.ts';
+import { animate, fit, FONT, pointer } from './canvas.ts';
 import { drawHands } from './hands.ts';
+import { mine } from './progress.ts';
 import { fk } from './kin.ts';
 import { QUIZ, WORDS } from './quiz.ts';
+import { flips, quizzes } from './quizzes.ts';
 import { follow, smooth, usb } from './robot.ts';
 import { arm3d } from './scene/scene.ts';
 import { checksum, INSTR, parseStatus } from './usb/protocol.ts';
 
-const FONT = '"Inter Variable", sans-serif';
 const onLevel: (() => void)[] = [];
 faces();
 drawHands($('storyHands'), '#f43f5e', ['Long, long ago · a stone', 'Later · a tool', 'Now · a phone with AI', 'Next · the hand of an AI']);
@@ -20,7 +22,7 @@ account();
 
 // ---- badges and certificate --------------------------------------------------
 function showBadges() {
-  const n = Object.keys(progress.badges).length;
+  const n = mine(progress.badges, 'so101');
   $('badgeCount').textContent = String(n);
   document.querySelectorAll<HTMLElement>('.node[data-s]').forEach((a) => a.classList.toggle('done', !!progress.badges[a.dataset.s!]));
   $('c-stamps').textContent = [1, 2, 3, 4, 5, 6].map((s) => (progress.badges[s] ? '🏅' : '⚪')).join('');
@@ -33,7 +35,7 @@ function earn(stage: number) {
   save();
   showBadges();
   confetti();
-  const n = Object.keys(progress.badges).length;
+  const n = mine(progress.badges, 'so101');
   toast(n === 6 ? '🏆 All six badges! Your certificate has its gold border.' : `🏅 Stage ${stage} badge earned (${n}/6)`);
 }
 showBadges();
@@ -55,59 +57,8 @@ $('c-date').textContent = new Date().toLocaleDateString('en-GB', { day: 'numeric
 $('c-print').onclick = () => print();
 
 // ---- quizzes and word cards --------------------------------------------------
-document.querySelectorAll<HTMLElement>('.quiz').forEach((box) => {
-  const stage = Number(box.dataset.stage), questions = QUIZ[stage - 1], right = new Set<number>();
-  const check = () => { if (right.has(0) && right.has(1) && (progress.level < 3 || right.has(2))) earn(stage); };
-  questions.forEach((item, n) => {
-    const div = document.createElement('div');
-    div.className = n === 2 ? 'q deep' : 'q';
-    div.innerHTML = `<b>Q${n + 1}. ${item.q}</b><div class="opts">${item.o.map((o, i) => `<button data-i="${i}">${'ABCD'[i]}. ${o}</button>`).join('')}</div><div class="why" aria-live="polite"></div>`;
-    div.querySelectorAll('button').forEach((b) => (b.onclick = () => {
-      const ok = Number(b.dataset.i) === item.a;
-      b.classList.remove('wrong');
-      void b.offsetWidth; // restart the shake
-      if (ok) div.querySelectorAll('.wrong').forEach((x) => x.classList.remove('wrong'));
-      b.classList.add(ok ? 'right' : 'wrong');
-      div.querySelector('.why')!.textContent = ok ? `✅ Correct. ${item.why}` : '❌ Not quite. There is a hint in Exa’s explanation.';
-      if (ok) { right.add(n); check(); }
-    }));
-    box.append(div);
-  });
-});
-$('flips').innerHTML = WORDS.map(([e, w, d]) => `<button class="flip" aria-label="${w}: ${d}"><div class="in"><div class="f"><div><i>${e}</i>${w}</div></div><div class="b">${d}</div></div></button>`).join('');
-document.querySelectorAll('.flip').forEach((f) => f.addEventListener('click', () => f.classList.toggle('on')));
-
-// ---- canvas helpers ------------------------------------------------------------
-/** A canvas as wide as its box, drawn in CSS pixels. Calls `changed` when the size changes. */
-function fit(id: string, changed: (w: number, h: number) => void = () => {}) {
-  const cv = $<HTMLCanvasElement>(id), g = cv.getContext('2d')!, shape = cv.height / cv.width;
-  const c = { cv, g, w: 0, h: 0, seen: false };
-  const size = () => {
-    const k = devicePixelRatio || 1;
-    c.w = cv.clientWidth || 640;
-    c.h = Math.max(c.w * shape, 170);
-    cv.style.height = `${c.h}px`;
-    cv.width = Math.round(c.w * k);
-    cv.height = Math.round(c.h * k);
-    g.setTransform(k, 0, 0, k, 0, 0);
-    changed(c.w, c.h);
-  };
-  size();
-  let was = c.w;
-  new ResizeObserver(() => { if (cv.clientWidth && cv.clientWidth !== was) { was = cv.clientWidth; size(); } }).observe(cv);
-  return c;
-}
-/** Runs `draw` every frame, only while the canvas is on screen. */
-function animate(c: ReturnType<typeof fit>, draw: (now: number) => void) {
-  let on = false;
-  const frame = (now: number) => { if (on) { draw(now); requestAnimationFrame(frame); } };
-  new IntersectionObserver(([e]) => {
-    if (e.isIntersecting === on) return;
-    on = e.isIntersecting;
-    if (on) requestAnimationFrame(frame);
-  }).observe(c.cv);
-}
-const pointer = (cv: HTMLCanvasElement, e: PointerEvent) => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left - cv.clientLeft, e.clientY - r.top - cv.clientTop]; };
+quizzes(QUIZ, earn);
+flips(WORDS);
 
 // ---- the hero: our follower waves ------------------------------------------------
 {

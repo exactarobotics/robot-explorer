@@ -1,5 +1,6 @@
 // Python for the missions (Pyodide), in its own thread: a program that never
 // ends can't freeze the page, and Stop can always end it.
+import planar from './planar.py?raw';
 import source from './so101.py?raw';
 
 type Reply = { id: number; ok: boolean; value: unknown };
@@ -23,7 +24,9 @@ const ready = (async () => {
     }),
   });
   py.FS.writeFile('/home/pyodide/so101.py', source);
-  return py.pyimport('so101') as { run(code: string): Promise<{ toJs(): [number, string] } | undefined> };
+  py.FS.writeFile('/home/pyodide/planar.py', planar);
+  // The page names the worker after its robot.
+  return py.pyimport(self.name === 'planar' ? 'planar' : 'so101') as { run(code: string): Promise<{ toJs(): [number, string] } | undefined> };
 })();
 ready.then(() => self.postMessage({ type: 'ready' }), (e) => self.postMessage({ type: 'broken', text: String(e) }));
 

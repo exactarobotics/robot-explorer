@@ -218,10 +218,10 @@ def _with_waiting(tree):
     return ast.fix_missing_locations(_Await(names).visit(tree))
 
 
-async def run(source):
-    """Run a mission. Returns None, or (line, message) of the error."""
+async def run(source, tools=None):
+    """Run a mission. `tools` is what it can use. Returns None, or (line, message) of the error."""
     time.sleep = sleep
-    space = {k: v for k, v in globals().items() if k in {"arm", "leader", "ask_number", "sleep", "countdown", "ik", "fk", "send", "pen", "cube_back", "balls", "gpu_search", "RobotError", "JOINTS", "_value", "math"}}
+    space = dict(tools) if tools else {k: v for k, v in globals().items() if k in {"arm", "leader", "ask_number", "sleep", "countdown", "ik", "fk", "send", "pen", "cube_back", "balls", "gpu_search", "RobotError", "JOINTS", "_value", "math"}}
     space |= {"input": _input, "__name__": "__main__"}
     try:
         code = compile(_with_waiting(ast.parse(source, "mission.py")), "mission.py", "exec", flags=ast.PyCF_ALLOW_TOP_LEVEL_AWAIT)

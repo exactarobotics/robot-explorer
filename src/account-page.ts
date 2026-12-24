@@ -2,10 +2,19 @@
 import { clearGuest, guest, user } from './account.ts';
 import { $, account, ask, faces, news, progress, send, toast, type Saving } from './common.ts';
 import { config } from './firebase.ts';
-import { MISSIONS } from './missions/index.ts';
-import { started, type Done } from './progress.ts';
+import { MISSIONS, type Mission } from './missions/index.ts';
+import { MISSIONS as PLANAR } from './planar/missions/index.ts';
+import { keyOf, started, type Done, type RobotName } from './progress.ts';
 
-const STAGES: [string, string][] = [['🦾', 'Meet the robot arm'], ['✉️', 'Robots speak in letters made of numbers'], ['🥛', 'Move smoothly'], ['⭐', 'Reach any point'], ['✍️', 'Show it, and it learns'], ['⚡', 'A crowd of calculators']];
+type Row = { key: string; emoji: string; title: string; href: string };
+const stages = (robot: RobotName, page: string, all: [string, string][]): Row[] => all.map(([emoji, title], i) => ({ key: keyOf(robot, i + 1), emoji, title, href: `${page}#s${i + 1}` }));
+const missions = (robot: RobotName, page: string, all: Mission[]): Row[] => all.map((m) => ({ key: keyOf(robot, m.n), emoji: m.emoji, title: m.title, href: `${page}?m=${m.n}` }));
+const ROBOTS: { robot: RobotName; stages: Row[]; missions: Row[]; end: string }[] = [
+  { robot: 'planar', end: 'planar.html#cert', missions: missions('planar', 'planar-missions.html', PLANAR),
+    stages: stages('planar', 'planar.html', [['🦾', 'Meet the planar robot'], ['🗺️', 'Read the map'], ['🎯', 'Angles in, point out'], ['🟦', 'Where can it reach?'], ['📐', 'Point in, angles out'], ['✏️', 'Draw a straight line']]) },
+  { robot: 'so101', end: './#cert', missions: missions('so101', 'missions.html', MISSIONS),
+    stages: stages('so101', './', [['🦾', 'Meet the robot arm'], ['✉️', 'Robots speak in letters made of numbers'], ['🥛', 'Move smoothly'], ['⭐', 'Reach any point'], ['✍️', 'Show it, and it learns'], ['⚡', 'A crowd of calculators']]) },
+];
 const cloud = () => import('./cloud.ts');
 faces();
 
@@ -96,18 +105,25 @@ function doors() {
 const day = (v: true | number | undefined) => (typeof v === 'number' ? new Date(v).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : v ? 'Done' : '');
 function show() {
   $('hello').textContent = `Hi, ${progress.name || user!.name}!`;
-  const row = (done: Done, key: string | number, emoji: string, title: string, href: string) => `<a href="${href}" class="${done[key] ? 'done' : ''}"><span class="e">${emoji}</span><span class="t">${title}</span><span class="d">${done[key] ? `✓ ${day(done[key])}` : 'Not yet'}</span></a>`;
-  $('stages').innerHTML = STAGES.map(([e, t], i) => row(progress.badges, i + 1, e, t, `./#s${i + 1}`)).join('');
-  $('missions').innerHTML = MISSIONS.map((m) => row(progress.stars, m.n, m.emoji, m.title, `missions.html?m=${m.n}`)).join('');
-  const b = STAGES.filter((_, i) => progress.badges[i + 1]).length, s = MISSIONS.filter((m) => progress.stars[m.n]).length;
-  $('t-badges').textContent = `${b} of ${STAGES.length}`;
-  $('t-stars').textContent = `${s} of ${MISSIONS.length}`;
-  $('b-badges').style.width = `${(b / STAGES.length) * 100}%`;
-  $('b-stars').style.width = `${(s / MISSIONS.length) * 100}%`;
-  const stage = STAGES.findIndex((_, i) => !progress.badges[i + 1]), m = MISSIONS.find((x) => !progress.stars[x.n]);
-  $('next').textContent = stage >= 0 ? `Stage ${stage + 1}: ${STAGES[stage][1]}` : m ? `Mission ${m.n}: ${m.title}` : 'You finished everything! 🎉';
-  $<HTMLAnchorElement>('nextGo').href = stage >= 0 ? `./#s${stage + 1}` : m ? `missions.html?m=${m.n}` : './#cert';
-  $('nextGo').textContent = stage >= 0 || m ? 'Go on →' : '🏆 Your certificate';
+  const { badges, stars } = progress, count = (d: Done, rows: Row[]) => rows.filter((r) => d[r.key]).length;
+  const list = (d: Done, rows: Row[]) => rows.map((r) => `<a href="${r.href}" class="${d[r.key] ? 'done' : ''}"><span class="e">${r.emoji}</span><span class="t">${r.title}</span><span class="d">${d[r.key] ? `✓ ${day(d[r.key])}` : 'Not yet'}</span></a>`).join('');
+  for (const r of ROBOTS) {
+    $(`stages-${r.robot}`).innerHTML = list(badges, r.stages);
+    $(`missions-${r.robot}`).innerHTML = list(stars, r.missions);
+    $(`n-${r.robot}`).textContent = `${count(badges, r.stages)} of ${r.stages.length} badges · ${count(stars, r.missions)} of ${r.missions.length} missions`;
+  }
+  for (const [id, d, rows] of [['badges', badges, ROBOTS.flatMap((r) => r.stages)], ['stars', stars, ROBOTS.flatMap((r) => r.missions)]] as const) {
+    const n = count(d, rows);
+    $(`t-${id}`).textContent = `${n} of ${rows.length}`;
+    $(`b-${id}`).style.width = `${(n / rows.length) * 100}%`;
+  }
+  // Up next: go on with the robot used last, then with the other one.
+  const last = (r: (typeof ROBOTS)[0]) => Math.max(0, ...r.stages.map((x) => Number(badges[x.key] ?? 0)), ...r.missions.map((x) => Number(stars[x.key] ?? 0)));
+  const order = [...ROBOTS].sort((a, b) => last(b) - last(a));
+  const todo = order.flatMap((r) => [...r.stages.filter((x) => !badges[x.key]), ...r.missions.filter((x) => !stars[x.key])])[0];
+  $('next').textContent = todo ? `${todo.emoji} ${todo.title}` : 'You finished everything! 🎉';
+  $<HTMLAnchorElement>('nextGo').href = todo ? todo.href : order[0].end;
+  $('nextGo').textContent = todo ? 'Go on →' : '🏆 Your certificate';
 }
 function mine() {
   $('mine').hidden = false;

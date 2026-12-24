@@ -28,3 +28,4 @@ form { display: grid; } form > label:not(.tick) { font-weight: 800; font-size: 1
 .mineacc { margin-top: 20px; } .mineacc .row { display: flex; gap: 12px; flex-wrap: wrap; }
 @media (max-width: 900px) { .door, .tiles, .cols.even { grid-template-columns: minmax(0, 1fr); gap: 20px; } .forms { order: -1; } #saving { white-space: normal; } .stage-head .meta { display: block; } .stage-head { flex-wrap: wrap; } }
 @media (max-width: 560px) { .top .wrap { flex-wrap: nowrap; } }
+.which { font-size: 24px; letter-spacing: -0.02em; margin: 34px 0 14px; } .which small { font-size: 15px; font-weight: 600; color: var(--dim); letter-spacing: 0; margin-left: 8px; }
