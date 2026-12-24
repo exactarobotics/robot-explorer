@@ -33,8 +33,9 @@ export interface Robot {
   talk(bytes: number[]): Promise<number[]>;
 }
 
-/** Stops a program before the arm is sent past a joint's end or into the table. */
-export function guard(r: Robot, from: Pose, to: Partial<Pose>) {
+/** Stops a program before the arm is sent past a joint's end or into the table.
+ *  Pass `step` for one of many small steps: those may never go lower than `from` near the table, or they would creep into it. */
+export function guard(r: Robot, from: Pose, to: Partial<Pose>, step = false) {
   for (const m of MOTORS) {
     const v = to[m];
     if (v === undefined) continue;
@@ -43,7 +44,7 @@ export function guard(r: Robot, from: Pose, to: Partial<Pose>) {
     if (v < lo - 0.05 || v > hi + 0.05) throw new Fail(`${MOTOR_INFO[m].key} can’t go to ${Math.round(v)}. It can go from ${Math.ceil(lo)} to ${Math.floor(hi)}.`);
   }
   const low = (q: Pose) => { const c = chain(q); return Math.min(c.tip.z, c.wrist.z - 2); };
-  const least = Math.min(FLOOR, low(from) - 0.5);
+  const least = Math.min(FLOOR, low(from) - (step ? 1e-6 : 0.5));
   for (let k = 1; k <= 12; k++) {
     if (low(poseOf((m) => from[m] + ((to[m] ?? from[m]) - from[m]) * (k / 12))) < least) throw new Fail('That move would push the arm into the table. Go higher first, or choose a point above the table.');
   }
@@ -75,7 +76,7 @@ export class ScreenArm implements Robot {
     }
   }
   async step(to: Partial<Pose>) {
-    guard(this, this.q, to);
+    guard(this, this.q, to, true);
     this.loose = false;
     this.set(to);
   }
@@ -152,7 +153,7 @@ export class RealArm implements Robot {
     const now = performance.now();
     const from = this.sent && now - this.sent.at < 400 ? this.sent.q : await this.ready();
     to = this.inside(to);
-    guard(this, from, to);
+    guard(this, from, to, true);
     // never faster than TOP_SPEED: a sudden big step becomes many small ones
     const most = TOP_SPEED * (this.sent ? Math.min(0.1, (now - this.sent.at) / 1000) : 1 / HZ);
     const q = poseOf((m) => (to[m] === undefined ? from[m] : from[m] + Math.max(-most, Math.min(most, to[m]! - from[m]))));
