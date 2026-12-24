@@ -33,10 +33,10 @@ dialog.usb-box::backdrop { background: #1f263866; }
 .account { display: inline-flex; align-items: center; gap: 7px; font-weight: 800; font-size: 14.5px; background: var(--paper); color: var(--ink); border: 2px solid var(--line); border-radius: 999px; padding: 5px 13px; white-space: nowrap; text-decoration: none; }
 .account[hidden] { display: none; } .account .word { max-width: 110px; overflow: hidden; text-overflow: ellipsis; }
 .account[data-saving='saved'] { border-color: var(--mint); } .account[data-saving='waiting'] { border-color: var(--sun); }
-@media (max-width: 1390px) { .top .brand small { display: none; } }
-@media (max-width: 1200px) { .account .word { display: none; } .account { padding: 5px 10px; } }
+@media (max-width: 1480px) { .top .brand small { display: none; } }
+@media (max-width: 1390px) { .account .word { display: none; } .account { padding: 5px 10px; } }
 /* tablets: shorter words, so the top bar fits */
-@media (max-width: 1060px) { .usb .word { display: none; } .usb { padding: 9px 11px; } }
+@media (max-width: 1180px) { .usb .word { display: none; } .usb { padding: 9px 11px; } }
 @media (max-width: 900px) { .top .brand { font-size: 0; gap: 0; } .top .go .lbl { display: none; } }
 @media (max-width: 759px) { .top .wrap, .top .in { height: auto; min-height: 62px; flex-wrap: wrap; padding-block: 8px; } }
 /* Which robot: a strip above the top bar, on every page. */

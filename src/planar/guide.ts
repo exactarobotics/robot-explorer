@@ -1,11 +1,12 @@
 // The planar robot's guide: six stages with an experiment each.
 import { animate } from '../canvas.ts';
-import { $, account, confetti, faces, levels, news, progress, save, still, toast } from '../common.ts';
+import { $, account, ask, confetti, faces, levels, news, progress, save, still, stopButton, toast } from '../common.ts';
 import { keyOf, mine } from '../progress.ts';
 import { flips, quizzes } from '../quizzes.ts';
-import { smooth } from '../robot.ts';
+import { smooth, Stopped } from '../robot.ts';
 import { bendOf, chain, fk, ik, ikAny, INFO, inside, JOINTS, LIMITS, LINKS, MAT, reach, START, type Angles, type Bend, type Joint, type Links, type Point } from './kin.ts';
 import { label, line, mat, paper, robot, spot } from './mat.ts';
+import { followPlanar, planarButton, planarUsb } from './usb.ts';
 import { QUIZ, WORDS } from './quiz.ts';
 
 const BLUE = '#2563eb', GREEN = '#0c9468', PURPLE = '#7c3aed', RED = '#e11d48';
@@ -26,6 +27,11 @@ function play(ms: number, each: (s: number) => void, end: () => void = () => {})
   return () => cancelAnimationFrame(id);
 }
 faces();
+let stopRobot: AbortController | null = null;
+stopButton(() => stopRobot?.abort());
+planarButton();
+const onRobot: ((q: Angles) => void)[] = [];
+followPlanar((q) => onRobot.forEach((f) => f(q)));
 document.querySelectorAll('[data-len]').forEach((el) => { const k = (el as HTMLElement).dataset.len!; el.textContent = k === 'all' ? String(reach()) : String(LINKS[Number(k)]); });
 
 // ---- badges and certificate --------------------------------------------------
@@ -99,6 +105,14 @@ flips(WORDS);
   }
   for (const j of JOINTS) input(j).oninput = () => { q[j] = Number(input(j).value); show(); };
   $('j-reset').onclick = () => { Object.assign(q, START); show(); };
+  onRobot.push((real) => { Object.assign(q, real); show(); });
+  planarUsb.addEventListener('change', () => {
+    const real = !!planarUsb.robot;
+    $('j-real').hidden = !real;
+    $('j-reset').hidden = real;
+    for (const j of JOINTS) input(j).disabled = real;
+  });
+  $('j-relax').onclick = () => planarUsb.robot?.relax().then(() => toast('✋ The robot is loose. Put the pen on the star!'), (e) => toast(`⚠️ ${e.message}`, 6000));
 }
 
 // ---- stage 2: find the place ------------------------------------------------------------
@@ -292,6 +306,17 @@ flips(WORDS);
     }
     show();
   });
+  planarUsb.addEventListener('change', () => { $('i-real').hidden = !planarUsb.robot; });
+  $('i-go').onclick = async () => {
+    const { robot: mine } = planarUsb, b = $<HTMLButtonElement>('i-go');
+    if (!mine || b.disabled || !(await ask('🦺 The real robot is about to move', '<ul><li>🧹 Is the mat clear?</li><li>✋ Take your fingers off the robot.</li><li>⏹️ Stop with the red button or <b>Esc</b>.</li></ul>', 'Move it'))) return;
+    stopRobot = new AbortController();
+    b.disabled = true;
+    $('halt').hidden = false;
+    try { await mine.move(q, 2, false, stopRobot.signal); toast('🎯 There it is. Compare the pen with the mat!'); } catch (e) { toast(e instanceof Stopped ? '⏹️ Stopped.' : `⚠️ ${(e as Error).message}`, 6000); }
+    $('halt').hidden = true;
+    b.disabled = false;
+  };
   document.querySelectorAll<HTMLElement>('[data-bend]').forEach((b) => (b.onclick = () => {
     const want = b.dataset.bend as Bend, r = ik(to, want), from = q;
     if (!r) return toast(ikAny(to, want) ? 'From here, the elbow can only bend the other way.' : 'That point is out of reach.');
@@ -315,7 +340,7 @@ flips(WORDS);
     ends.forEach((p, i) => spot(m, p, '#1f2638', 1, 'AB'[i]));
   }
   const pair = () => (['left', 'right'] as Bend[]).map((b) => ends.map((p) => ik(p, b))).find(([a, b]) => a && b) as [Angles, Angles] | undefined;
-  const ask = 'Drag <b>A</b> and <b>B</b> where you like, then try both ways.';
+  const hint = 'Drag <b>A</b> and <b>B</b> where you like, then try both ways.';
   let hold = -1;
   m.cv.addEventListener('pointerdown', (e) => { const p = m.at(e); hold = ends.findIndex((x) => apart(x, p) < Math.max(2.5, 18 / m.s)); });
   m.drag((p) => {
@@ -328,7 +353,7 @@ flips(WORDS);
     q = r[0];
     trail = [];
     old = { joint: [], line: [] };
-    $('l-say').innerHTML = ask;
+    $('l-say').innerHTML = hint;
     show();
   });
   const go = (kind: 'joint' | 'line') => {
@@ -362,7 +387,7 @@ flips(WORDS);
   };
   $('l-joint').onclick = () => go('joint');
   $('l-line').onclick = () => go('line');
-  $('l-say').innerHTML = ask;
+  $('l-say').innerHTML = hint;
 }
 
 levels(() => onLevel.forEach((f) => f()));

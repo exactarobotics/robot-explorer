@@ -1,13 +1,14 @@
 // The planar robot's missions: a Python program on the right, the mat on the left.
 import { animate } from '../canvas.ts';
-import { $, account, askNumber, confetti, faces, levels, news, progress, save, stopButton, toast } from '../common.ts';
+import { $, account, ask, askNumber, confetti, faces, levels, news, progress, save, stopButton, toast } from '../common.ts';
 import { codeEditor } from '../editor.ts';
 import { keyOf, mine } from '../progress.ts';
 import { Fail, Stopped } from '../robot.ts';
-import { bendOf, fk, ikAny, INFO, JOINTS, LIMITS, LINKS, reach, type Angles, type Bend, type Joint, type Point } from './kin.ts';
+import { bendOf, fk, ik, ikAny, INFO, JOINTS, LIMITS, LINKS, reach, type Angles, type Bend, type Joint, type Point } from './kin.ts';
 import { label, line, mat, paper, robot, spot } from './mat.ts';
 import { MISSIONS } from './missions/index.ts';
 import { ScreenPlanar } from './robot.ts';
+import { followPlanar, planarButton, planarUsb } from './usb.ts';
 
 faces();
 stopButton(() => stop());
@@ -17,7 +18,8 @@ let mission = MISSIONS[0], running: AbortController | null = null;
 const key = () => keyOf('planar', mission.n);
 
 // ---- the mat -------------------------------------------------------------------------
-const arm = new ScreenPlanar();
+// `arm` is the picture. With a real robot connected, programs move that one and the picture follows it.
+const arm = new ScreenPlanar(), real = () => planarUsb.robot, robotNow = () => real() ?? arm;
 type Stroke = { color: string; points: Point[] };
 let strokes: Stroke[] = [], ink = 'up', hue = 0, dots: { p: Point; color: string; text: string }[] = [], bend: Bend = 'left', fresh = true;
 const m = mat('view', () => { fresh = true; draw(); });
@@ -49,9 +51,9 @@ arm.onPose = (q) => {
   if (Math.abs(q.elbow) > 1) bend = bendOf(q);
   fresh = true;
 };
-for (const j of JOINTS) input(j).oninput = () => { if (arm.loose) arm.set({ [j]: Number(input(j).value) }); };
+for (const j of JOINTS) input(j).oninput = () => { if (arm.loose && !real()) arm.set({ [j]: Number(input(j).value) }); };
 m.drag((p) => {
-  if (!arm.loose) return;
+  if (!arm.loose || real()) return;
   const q = ikAny(p, bend);
   if (q) arm.set(q);
 });
@@ -99,9 +101,13 @@ const status = (kind: '' | 'ok' | 'warn' | 'bad', text: string) => { $('status')
 function controls() {
   $<HTMLButtonElement>('run').disabled = !ready || !!running;
   $<HTMLButtonElement>('stop').disabled = !running;
-  for (const j of JOINTS) input(j).disabled = !arm.loose;
-  m.cv.style.cursor = arm.loose ? 'grab' : 'default';
-  $('handsNote').textContent = arm.loose ? 'Drag the pen on the mat, or move the sliders.' : 'The program is moving the robot.';
+  for (const j of JOINTS) input(j).disabled = !arm.loose || !!real();
+  const mine = real();
+  $('where').textContent = mine ? '🔌 Your real robot' : '🖥️ On-screen robot';
+  $('loosen').hidden = !mine || !!running || mine.loose;
+  $('halt').hidden = !(mine && running);
+  m.cv.style.cursor = arm.loose && !mine ? 'grab' : 'default';
+  $('handsNote').textContent = mine ? (running && !arm.loose ? 'The program is moving your robot. The picture follows.' : mine.loose ? 'Your robot is loose. Move it by hand and the picture follows.' : 'The picture follows your robot. Its motors are holding.') : arm.loose ? 'Drag the pen on the mat, or move the sliders.' : 'The program is moving the robot.';
 }
 function boot() {
   ready = false;
@@ -123,8 +129,13 @@ function print(text: string) {
   while (out.childNodes.length > 600) out.firstChild!.remove();
   out.scrollTop = out.scrollHeight;
 }
-function run() {
+let agreed = false; // to the real robot moving, once per visit
+async function run() {
   if (!ready || running) return;
+  if (real() && !agreed) {
+    agreed = await ask('🦺 The real robot is about to move', '<ul><li>🧹 Is the mat clear?</li><li>✋ Take your fingers off the robot. Its joints close like scissors.</li><li>⏹️ Stop with the red button or <b>Esc</b>.</li><li>🧑‍🏫 Is a teacher or another adult with you?</li></ul>', 'Run it');
+    if (!agreed || running) return;
+  }
   $('out').textContent = '';
   editor.mark(0);
   wipe();
@@ -142,6 +153,7 @@ function stop() {
   if (!running) return;
   const now = running;
   now.abort();
+  real()?.hold().catch(() => undefined);
   // The program ends at its next request. One that never asks for anything is ended here.
   setTimeout(() => {
     if (running !== now) return;
@@ -178,7 +190,8 @@ function finished(error: [number, string] | null) {
     say(`${first ? '⭐ Mission complete! ' : 'Done! '}Now try the challenge above.`, 'ok');
   }
 }
-$('run').onclick = run;
+$('run').onclick = () => { run(); };
+$('loosen').onclick = () => real()?.relax().then(controls, (e) => toast(`⚠️ ${e.message}`, 6000));
 $('stop').onclick = stop;
 boot();
 
@@ -211,19 +224,22 @@ const asks: Record<string, (...a: any[]) => unknown> = {
     if (n === null) throw new Fail('No number was chosen, so the program ended.');
     return n;
   },
-  move: (q: Partial<Angles>, seconds: number, even: boolean) => arm.move(q, Math.max(0, seconds), !even, running!.signal),
-  step: (q: Partial<Angles>) => arm.step(q),
-  read: () => ({ ...arm.q }),
-  relax() { arm.loose = true; controls(); },
-  hold() { arm.loose = false; controls(); },
+  move: (q: Partial<Angles>, seconds: number, even: boolean) => robotNow().move(q, Math.max(0, seconds), !even, running!.signal),
+  step: (q: Partial<Angles>) => robotNow().step(q),
+  read: () => real()?.pose() ?? { ...arm.q },
+  async relax() { await real()?.relax(); arm.loose = true; controls(); },
+  async hold() { await real()?.hold(); arm.loose = false; controls(); },
   async teach(text: string) {
-    if (!arm.loose) { arm.loose = true; controls(); }
+    if (!arm.loose || (real() && !real()!.loose)) { await real()?.relax(); arm.loose = true; controls(); }
+    $('teachHow').textContent = real() ? '✋ Move your robot by hand, then press' : '✋ Drag the pen, then press';
     await pressed(text, running!.signal);
+    if (real()) arm.set(await real()!.pose());
     if (taught && JOINTS.every((j) => Math.abs(taught![j] - arm.q[j]) < 1)) { toast('✋ That is the same place as the last one. Move the robot first.'); return false; }
     return (taught = { ...arm.q });
   },
   ik(x: number, y: number, side: Bend | '') {
-    const q = ikAny({ x, y }, side || bend);
+    const limits = real()?.limits, fits = (a: Angles | null) => (a && (!limits || JOINTS.every((j) => a[j] >= limits[j][0] - 1 && a[j] <= limits[j][1] + 1)) ? a : null);
+    const first = side || bend, q = fits(ik({ x, y }, first)) ?? (side ? null : fits(ik({ x, y }, first === 'left' ? 'right' : 'left'))) ?? ikAny({ x, y }, first);
     if (!q) throw new Fail(`The pen can’t reach x = ${x.toFixed(1)}, y = ${y.toFixed(1)}. ${Math.hypot(x, y) > reach() ? `The arm is ${reach()} cm long, and that is ${Math.hypot(x, y).toFixed(1)} cm away.` : 'It is too close to the base, or behind the joint limits.'}`);
     if (side && Math.abs(q.elbow) > 1 && bendOf(q) !== side) throw new Fail(`The pen can’t reach x = ${x.toFixed(1)}, y = ${y.toFixed(1)} with the elbow bent ${side}.`);
     return q;
@@ -256,5 +272,12 @@ news.addEventListener('progress', () => {
   if (!running && editor.code() !== code) { setCode(code); toast('Your saved program is here.'); }
 });
 account();
+planarButton();
+planarUsb.addEventListener('change', () => {
+  if (planarUsb.link.state === 'connecting') return;
+  if (running) stop();
+  controls();
+});
+followPlanar((q) => arm.set(q));
 arm.set({});
 open(Number(new URLSearchParams(location.search).get('m')) || 1);

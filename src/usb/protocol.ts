@@ -12,6 +12,7 @@ export const BAUD = 1_000_000;
 
 /** Registers used here: [address, size in bytes]. */
 export const REG = {
+  Model_Number: [3, 2],
   Min_Position_Limit: [9, 2],
   Max_Position_Limit: [11, 2],
   Homing_Offset: [31, 2],

@@ -146,8 +146,8 @@ export class Bus {
 }
 
 /** Opens a Web Serial port at the motors' speed and wraps it as a Transport. */
-export async function serialTransport(port: SerialPort): Promise<Transport> {
-  await port.open({ baudRate: BAUD, bufferSize: 4096 });
+export async function serialTransport(port: SerialPort, baudRate = BAUD): Promise<Transport> {
+  await port.open({ baudRate, bufferSize: 4096 });
   let onData: (b: Uint8Array) => void = () => {};
   let onClose: () => void = () => {};
   let open = true;

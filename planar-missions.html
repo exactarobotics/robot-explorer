@@ -24,6 +24,7 @@
   <span class="sp"></span>
   <div class="levels" role="group" aria-label="How deep should the explanations go?"><button data-l="1">🌱 Basics</button><button data-l="2">🌿 High<span class="long"> school</span></button><button data-l="3">🌳 Higher<span class="long"> sec.</span></button></div>
   <span class="pill" title="Missions completed">⭐ <span id="stars">0</span>/8</span>
+    <button class="usb" id="usb"></button>
     <a class="account" id="account" href="account.html" hidden></a>
   <a class="pill hide-sm" href="planar.html">📘 Guide</a>
 </div></div>
@@ -35,17 +36,18 @@
 
 <main>
   <section class="card stage">
-    <div class="head"><h3>📐 Robot mat</h3><span class="sp"></span><span class="pill">🖥️ On-screen robot</span></div>
+    <div class="head"><h3>📐 Robot mat</h3><span class="sp"></span><span class="pill" id="where"></span></div>
     <div id="viewWrap" class="flat">
       <canvas id="view" width="640" height="370" role="img" aria-label="The planar robot on its mat, seen from above"></canvas>
       <div id="tip">pen</div>
       <div id="viewTools"><button class="chipbtn" id="clear" title="Wipe lines and dots off the mat">🧽 Wipe</button></div>
       <div id="viewBanner" hidden role="status"><div class="b"></div><div class="s"></div></div>
     </div>
-    <div id="teach" hidden><span>✋ Drag the pen, then press</span><button class="btn sun" id="teachSave"></button></div>
+    <div id="teach" hidden><span id="teachHow"></span><button class="btn sun" id="teachSave"></button></div>
     <details class="hands" open>
       <summary>✋ Move it by hand</summary>
       <div class="note" id="handsNote"></div>
+      <button class="btn soft" id="loosen" hidden style="margin:0 4px 10px">✋ Loosen the motors</button>
       <div class="sliders" id="sliders"></div>
     </details>
     <details class="hands">

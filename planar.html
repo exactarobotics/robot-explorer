@@ -30,6 +30,7 @@
       <button data-l="1">🌱 Basics</button><button data-l="2">🌿 High<span class="long"> school</span></button><button data-l="3">🌳 Higher<span class="long"> sec.</span></button>
     </div>
     <span class="badges" title="Badges you have earned">🏅 <span id="badgeCount">0</span>/6</span>
+    <button class="usb" id="usb"></button>
     <a class="account" id="account" href="account.html" hidden></a>
     <a class="go" href="planar-missions.html" aria-label="Go to the missions">🤖 <span class="lbl">Missions →</span></a>
   </div>
@@ -45,7 +46,7 @@
         <a class="go ghost" href="planar-missions.html">Program it in Python</a>
       </div>
       <p style="font-size:14.5px;margin-top:18px">Pick your <b>level</b> at the top and the explanations change. 🌱 Basics uses everyday comparisons, 🌿 High school explains the ideas, and 🌳 Higher secondary adds the maths.</p>
-      <p style="font-size:14px;margin-top:8px">🖥️ The robot on this page is a picture of the real one on its mat. Everything works on screen, with no robot connected.</p>
+      <p style="font-size:14px;margin-top:8px">🔌 Got the real planar robot? Choose <b>Connect my planar robot</b>. The first time, you do a <a href="planar-setup.html"><b>short setup</b></a>. No robot? Everything also works on screen.</p>
     </div>
     <div class="exa-stage">
       <div class="bubble">Hi, I’m <b>Exa</b> 👋<br>Everything here lies flat, like a drawing!</div>
@@ -87,6 +88,7 @@
       <canvas id="joints" class="" width="640" height="370" role="img" aria-label="The planar robot on its mat, seen from above"></canvas>
       <div class="sliders three" id="sliders"></div>
       <div class="row"><span class="goal" id="j-goal">🎯 Challenge: put the <b>orange pen</b> on the star.</span><button class="pill" id="j-reset">↺ Start position</button></div>
+      <div class="real-note" id="j-real" hidden>🔌 This picture now follows <b>your robot</b>. <button class="pill" id="j-relax" style="margin-left:6px">✋ Let me move it by hand</button></div>
     </div>
   </div>
   <div class="lower">
@@ -200,6 +202,7 @@
       <div class="row"><b style="font-size:15px">Elbow</b><button class="pill" data-bend="left">↰ left</button><button class="pill" data-bend="right">↱ right</button></div>
       <p class="readout" id="i-read" style="margin:10px 0 0;min-height:3.2em"></p>
       <p class="goal" id="i-goal" style="margin:4px 0 0">🎯 Challenge: drag the pen over the <b>three coins</b>. Watch the elbow near the base.</p>
+      <div class="real-note" id="i-real" hidden>🔌 Send <b>your robot</b> to the same point: <button class="pill" id="i-go" style="margin-left:6px">🦾 Move it there</button></div>
     </div>
   </div>
   <div class="lower">
@@ -272,10 +275,11 @@
   <div class="safety">
     <div class="rule"><div class="e">🧹</div><b>Clear the mat</b><span>Nothing on it but the robot and its paper</span></div>
     <div class="rule"><div class="e">✋</div><b>Fingers out</b><span>Links close like scissors. Keep fingers away from the joints</span></div>
-    <div class="rule"><div class="e">🔌</div><b>Know the switch</b><span>Before you start, find out how to cut the power</span></div>
+    <div class="rule"><div class="e">🔌</div><b>Know how to stop</b><span>The red Stop button or the Esc key. In an emergency, cut the power</span></div>
     <div class="rule"><div class="e">💪</div><b>Never force it</b><span>Turn a joint by hand only while the power is off</span></div>
     <div class="rule"><div class="e">🧑‍🏫</div><b>Not alone</b><span>Use the real robot with a teacher or another adult</span></div>
   </div>
+  <div class="mission" style="margin-top:18px"><div class="m"><span class="n">📐</span><div><b>Set up your planar robot</b>Do this once for each real robot, before you connect it for the first time.</div><a href="planar-setup.html">Open →</a></div></div>
 </section>
 
 <section class="stage" id="words" style="--c:#0e8ba5">

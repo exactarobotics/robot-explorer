@@ -20,10 +20,12 @@ class Planar(so101.Arm):
         """Move the pen in a straight line: many small steps, with inverse kinematics for each."""
         x0, y0 = await fk(await self.read())
         steps = max(1, round(max(seconds, math.dist((x0, y0), (x, y)) / 40) * 40))
-        for i in range(1, steps + 1):
-            s = i / steps
-            await self.step(**await ik(x0 + (x - x0) * s, y0 + (y - y0) * s, elbow))
-            await sleep(1 / 40)
+        way = [await ik(x0 + (x - x0) * i / steps, y0 + (y - y0) * i / steps, elbow) for i in range(steps + 1)]
+        for before, angles in zip(way, way[1:]):
+            await self.step(**angles)
+            # where the joints must turn a lot, take more time: a real motor can't keep up otherwise
+            await sleep(max(1 / 40, max(abs(angles[j] - before[j]) for j in JOINTS) / 80))
+        await self.move(0.1, **way[-1])
 
     async def record(self, seconds, message=""):
         raise RobotError("The planar robot can’t record. Use arm.teach() to save one pose at a time.")

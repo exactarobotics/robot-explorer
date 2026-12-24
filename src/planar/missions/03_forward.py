@@ -19,5 +19,5 @@ for pose in [(90, 0, 0), (60, 45, 20), (120, -70, -30), (45, 90, 0)]:
     arm.move(base=pose[0], elbow=pose[1], wrist=pose[2], seconds=1.2)
     rx, ry = fk(arm.read())            # ...then the robot goes there
     away = math.dist((x, y), (rx, ry))
-    print(f"{pose}: my answer ({x:.1f}, {y:.1f}), {away:.2f} cm away", "✅" if away < 0.1 else "❌")
+    print(f"{pose}: my answer ({x:.1f}, {y:.1f}), {away:.2f} cm away", "✅" if away < 1 else "❌")
     sleep(0.4)

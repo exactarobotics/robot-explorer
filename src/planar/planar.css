@@ -9,6 +9,10 @@
 .lab .sliders.three { grid-template-columns: repeat(3, 1fr); }
 .links { width: 100%; border-collapse: collapse; font-size: 14.5px; margin-top: 12px; } .links th { text-align: left; color: var(--dim); font-size: 13px; } .links td, .links th { padding: 4px 6px; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
 .links i { display: inline-block; width: 11px; height: 11px; border-radius: 4px; background: var(--c); margin-right: 7px; }
+/* the setup page's picture is the paper mat too */
+.lab canvas#view { height: auto; background: #fff; border: 2px solid #dbe7f7; border-radius: 16px; }
+#cut { background: #fffbeb; border: 2px solid var(--sun); border-radius: 14px; padding: 8px 14px; font-weight: 600; font-size: 15px; }
+#steps .nodes::before { z-index: 0; }
 /* missions: a paper mat instead of the dark 3D stage */
 #viewWrap.flat { height: auto; min-height: 0; background: #fff; } #viewWrap.flat #view { position: static; width: 100%; display: block; background: #fff; touch-action: none; }
 #viewWrap.flat #viewTools { top: 8px; right: 8px; } #viewWrap.flat #tip { left: 8px; top: 8px; }

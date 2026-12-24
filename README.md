@@ -5,7 +5,7 @@ A hands-on website about a real robot arm, the SO-101, for students aged 14 to 1
 - **Guide** (`index.html`): six stages with an experiment each, quizzes, badges and a printable certificate. Three levels of explanation.
 - **Missions** (`missions.html`): twelve Python programs students can read, change and run. They run in the browser, on the arm on screen or on a real arm.
 - **Calibrate** (`calibrate.html`): four steps that teach a real arm its middle and its limits. The result is stored in the motors, the same way LeRobot does it.
-- **Planar robot** (`planar.html`, `planar-missions.html`): the basics with a flat, three-joint robot on a printed grid. Six stages (joints, coordinates, forward kinematics, workspace, inverse kinematics, paths) and eight Python missions. On screen only for now. The strip at the top of every page switches between the two robots, and one account keeps the progress of both.
+- **Planar robot** (`planar.html`, `planar-missions.html`): the basics with a flat, three-joint robot on a printed grid. Six stages (joints, coordinates, forward kinematics, workspace, inverse kinematics, paths) and eight Python missions. `planar-setup.html` connects the real one (three Feetech STS motors on a USB bus board): which motor is which, which way it turns and its range are shown by hand once and kept in the browser. The strip at the top of every page switches between the two robots, and one account keeps the progress of both.
 - **Account** (`account.html`): students can sign up, sign in and see their progress. It is optional.
 
 Nothing to install. Progress and code are kept in the student's browser, and in their account if they have one.
@@ -60,7 +60,7 @@ Use Chrome or Edge on a computer and choose **Connect my arm**. The arm must be 
 | `src/missions.ts` | The missions page |
 | `src/py/so101.py` | What a mission can use: `arm.move`, `arm.go_to`, `ik`, … |
 | `src/calibrate.ts`, `src/usb/calibrate.ts` | The calibration page and its steps |
-| `src/planar/` | The planar robot: guide, missions, maths and drawing. **Its link lengths and joint limits are at the top of `kin.ts`. They are estimates from a photo: put the measured ones there** |
+| `src/planar/` | The planar robot: guide, missions, maths, drawing and the real robot (`real.ts`, `usb.ts`, `setup.ts`). **Its link lengths and joint limits are at the top of `kin.ts`. They are estimates from a photo: put the measured ones there** |
 | `src/py/planar.py` | What the planar robot's Python programs can use |
 | `src/account*.ts`, `src/cloud.ts`, `src/progress.ts` | Accounts and saved progress |
 | `src/robot.ts`, `src/usb/` | The on-screen arm, the real arm and the USB protocol |
